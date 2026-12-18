@@ -1,0 +1,26 @@
+{
+    "description": "The recorders' Composer install: doctrine/mongodb-odm-bundle at the version parity/packages.tsv pins, with doctrine/mongodb-odm 2.17.5, mongodb/mongodb 2.6.0 on ext-mongodb 2.6.0 (oracle/Dockerfile) and the Doctrine and Symfony 8.1 releases php2rust/zenstruck--foundry-rs's oracle installs.",
+    "require": {
+        "doctrine/mongodb-odm-bundle": "5.6.3",
+        "doctrine/mongodb-odm": "2.17.5",
+        "mongodb/mongodb": "2.6.0",
+        "doctrine/persistence": "4.2.1",
+        "doctrine/collections": "3.1.0",
+        "doctrine/event-manager": "2.1.1",
+        "doctrine/instantiator": "2.1.0",
+        "symfony/config": "8.1.10",
+        "symfony/console": "8.1.9",
+        "symfony/dependency-injection": "8.1.10",
+        "symfony/doctrine-bridge": "8.1.9",
+        "symfony/framework-bundle": "8.1.10",
+        "symfony/http-kernel": "8.1.11",
+        "symfony/options-resolver": "8.1.0",
+        "symfony/yaml": "8.1.9"
+    },
+    "config": {
+        "allow-plugins": false,
+        "audit": {
+            "block-insecure": false
+        }
+    }
+}

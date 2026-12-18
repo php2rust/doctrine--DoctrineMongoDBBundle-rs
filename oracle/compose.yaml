@@ -1,0 +1,16 @@
+# The PHP oracle (scripts/record.sh, scripts/manifest.sh and
+# scripts/classes.py generate run it): PHP 8.4.27 with ext-mongodb 2.6.0,
+# and a MongoDB server for the recorders that need one (MONGODB_URI).
+#
+#   docker compose -f oracle/compose.yaml run --rm php oracle/recorders/<recorder>.php
+services:
+  php:
+    build: .
+    image: php2rust-mongodb-odm-bundle-oracle:8.4.27
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/
+    volumes:
+      - ..:/work:ro
+      - ../upstream/oracle-vendor:/oracle:ro
+  mongo:
+    image: mongo:7.0

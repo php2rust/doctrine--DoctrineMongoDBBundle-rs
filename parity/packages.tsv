@@ -1,0 +1,9 @@
+# Upstream packages: the newest doctrine/mongodb-odm-bundle release that
+# zenstruck/foundry 2.17.1's require-dev accepts (^4.6|^5.0), on
+# doctrine/mongodb-odm 2.17.5 and the Symfony 8.1 components of
+# php2rust/zenstruck--foundry-rs's oracle install. doctrine/mongodb-odm is
+# php2rust/doctrine--mongodb-odm-rs's (a git dependency); it is not fetched
+# here.
+# Checked out at upstream/<package> by scripts/fetch-upstream.sh.
+# package	version	reference	repository
+doctrine/mongodb-odm-bundle	5.6.3	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25	https://github.com/doctrine/DoctrineMongoDBBundle.git
