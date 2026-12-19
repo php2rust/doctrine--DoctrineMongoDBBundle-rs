@@ -19,6 +19,7 @@ use doctrine_mongodb_bundle::dependency_injection::DoctrineMongoDBExtension;
 use doctrine_mongodb_bundle::dependency_injection::compiler::{
     CreateProxyDirectoryPass, ServiceRepositoryCompilerPass,
 };
+use doctrine_mongodb_bundle::services::DocumentManagerObject;
 use php_value::{PhpArray, Value, php_array};
 use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
 use php2rust_doctrine_mongodb_odm::mapping::attributes::{
@@ -37,7 +38,6 @@ use symfony_dependency_injection::{
     Alias, ContainerBuilder, ContainerInterface as _, Definition, InvalidBehavior,
 };
 use symfony_doctrine_bridge::attribute::map_entity::MapEntity;
-use symfony_doctrine_bridge::form::values::ObjectManagerObject;
 use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 
 use crate::di_support::{
@@ -549,9 +549,8 @@ fn testRegistryGetManagerForClass(#[case] mut config: PhpArray) {
             .unwrap()
     };
     let registry = ManagerRegistryObject::of(&get("doctrine_mongodb")).expect("a ManagerRegistry");
-    let manager = ObjectManagerObject::manager_of(&get("doctrine_mongodb.odm.document_manager"))
-        .expect("an object manager");
-    let dm = document_manager_of(manager).expect("a DocumentManager");
+    let dm = DocumentManagerObject::of(&get("doctrine_mongodb.odm.document_manager"))
+        .expect("a DocumentManager");
 
     // Create a lazy object
     let reference = dm

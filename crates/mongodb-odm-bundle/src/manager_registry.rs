@@ -18,10 +18,11 @@
 
 use std::any::Any;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use php_value::{Thrown, Value};
 use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rust_doctrine_persistence::php_reflection::{ClassInfo, register_class};
 use php2rust_doctrine_persistence::{
     AbstractManagerRegistry, ManagerRegistry as _, ManagerRegistryState, Service,
 };
@@ -46,6 +47,20 @@ const INTERFACES: &[&str] = &[
     "Symfony\\Bridge\\Doctrine\\ManagerRegistry",
     "Symfony\\Contracts\\Service\\ResetInterface",
 ];
+
+/// Declares `ProxyManager`'s interfaces in persistence's class registry, once:
+/// `getManagerForClass()` reflects on the proxy interface, which exists in
+/// PHP because the ODM requires `friendsofphp/proxy-manager-lts`.
+fn register_proxy_interfaces() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        register_class(ClassInfo::interface("ProxyManager\\Proxy\\ProxyInterface"));
+        register_class(
+            ClassInfo::interface("ProxyManager\\Proxy\\LazyLoadingInterface")
+                .implements("ProxyManager\\Proxy\\ProxyInterface"),
+        );
+    });
+}
 
 /// The container, as the registry reads it.
 struct Container(Arc<dyn ContainerProtected>);
@@ -123,6 +138,7 @@ impl ManagerRegistry {
         proxy_interface_name: &str,
         container: Arc<dyn ContainerProtected>,
     ) -> Self {
+        register_proxy_interfaces();
         let state = ManagerRegistryState::new(
             name,
             connections,
