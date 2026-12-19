@@ -22,6 +22,7 @@ pub mod odm;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use php_value::{PhpArray, Thrown, Value};
+use php2rust_doctrine_event_manager::EventManagerInterface;
 use php2rust_doctrine_mongodb_odm::repository::RepositoryFactory;
 use php2rust_doctrine_mongodb_odm::{Configuration, DocumentManager};
 use php2rust_mongodb::Client;
@@ -42,7 +43,6 @@ use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 use symfony_http_kernel::services::{ValueResolverObject, argument};
 
 pub use self::object::ServiceObject;
-use self::odm::EventManagerService;
 use crate::apm::{
     COMMAND_LOGGER, CommandLogger, CommandLoggerInterface, CommandLoggerRegistry,
     PSR_COMMAND_LOGGER, STOPWATCH_COMMAND_LOGGER,
@@ -336,8 +336,8 @@ fn register_document_manager(registry: &mut ClassRegistry) {
             let event_manager = if event_manager.is_null() {
                 None
             } else {
-                let service =
-                    ServiceObject::<EventManagerService>::of(&event_manager).ok_or_else(|| {
+                let service = ServiceObject::<ContainerAwareEventManager>::of(&event_manager)
+                    .ok_or_else(|| {
                         type_error(
                             CREATE,
                             2,
@@ -346,7 +346,8 @@ fn register_document_manager(registry: &mut ClassRegistry) {
                             &event_manager,
                         )
                     })?;
-                Some(service.event_manager())
+                let service: Arc<dyn EventManagerInterface> = service;
+                Some(service)
             };
             let manager =
                 DocumentManager::create(Some((*client).clone()), Some(config), event_manager)

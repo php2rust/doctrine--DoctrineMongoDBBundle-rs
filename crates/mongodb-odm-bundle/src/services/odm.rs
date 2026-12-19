@@ -5,11 +5,6 @@
 //! drivers (attribute and the chain) and the event manager.
 //!
 //! Rust differences:
-//! - The document manager takes doctrine/event-manager's `EventManager`: it
-//!   gets one that sends each event the bridge's
-//!   `ContainerAwareEventManager` has listeners for to that manager, which
-//!   loads its listener services when the event is first dispatched, as in
-//!   PHP.
 //! - `setMetadataCache()` is accepted and not used, and a persistent
 //!   collection factory or client-side encryption is an error: the ODM port
 //!   has none of them.
@@ -24,9 +19,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use php_value::{PhpArray, Thrown, Value};
-use php2rust_doctrine_event_manager::{
-    EventArgs, EventListener, EventListenerRegistry as _, EventManager, ListenerError,
-};
+use php2rust_doctrine_event_manager::{EventListener, ListenerError};
 use php2rust_doctrine_mongodb_odm::Configuration;
 use php2rust_doctrine_mongodb_odm::mapping::attribute_driver::AttributeDriver;
 use php2rust_doctrine_mongodb_odm::repository::RepositoryFactory;
@@ -447,40 +440,6 @@ pub const CONFIGURATION_METHODS: &[Method<Mutex<Configuration>>] = &[
 /// An event listener service of the event manager.
 pub type ListenerObject = ServiceObject<dyn EventListener>;
 
-/// The event manager service: the bridge's manager, and the events it
-/// has listeners for.
-pub struct EventManagerService {
-    /// The bridge's manager.
-    pub manager: Arc<ContainerAwareEventManager>,
-    /// The events of its listeners, as the constructor got them.
-    pub events: Vec<String>,
-}
-
-/// A listener that sends an event to the bridge's manager.
-struct Forward(Arc<ContainerAwareEventManager>);
-
-impl EventListener for Forward {
-    fn call(&self, event_name: &str, event_args: &dyn EventArgs) -> Result<(), ListenerError> {
-        self.0.try_dispatch_event(event_name, Some(event_args))
-    }
-
-    fn class(&self) -> &'static str {
-        ContainerAwareEventManager::CLASS
-    }
-}
-
-impl EventManagerService {
-    /// The event manager the document manager gets.
-    #[must_use]
-    pub fn event_manager(&self) -> EventManager {
-        let mut manager = EventManager::new();
-        let forward: Arc<dyn EventListener> = Arc::new(Forward(Arc::clone(&self.manager)));
-        let events: Vec<&str> = self.events.iter().map(String::as_str).collect();
-        manager.add_event_listener(&events, forward);
-        manager
-    }
-}
-
 /// A function that gets a service of `ContainerAwareEventManager`'s
 /// container.
 type GetService = Arc<dyn Fn(&str) -> Result<Value, ListenerError> + Send + Sync>;
@@ -516,7 +475,6 @@ fn listener_container(container: &Value, class: &str) -> DiResult<GetService> {
 pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
     let class = ContainerAwareEventManager::CLASS;
     let locator = listener_container(&argument(arguments, 0, "container"), class)?;
-    let mut events: Vec<String> = Vec::new();
     let mut listeners = Vec::new();
     for entry in super::array(arguments, class, 1, "listeners")?.values() {
         let Value::Array(entry) = entry else {
@@ -526,14 +484,8 @@ pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
         let mut values = entry.values();
         match (values.next(), values.next()) {
             (Some(Value::Array(names)), Some(Value::String(id))) => {
-                let names: Vec<String> = names.values().map(string).collect();
-                for name in &names {
-                    if !events.contains(name) {
-                        events.push(name.clone());
-                    }
-                }
                 listeners.push(InitialListener::Listener(
-                    names,
+                    names.values().map(string).collect(),
                     ListenerRef::Service(id.to_string_lossy().into_owned()),
                 ));
             }
@@ -557,9 +509,6 @@ pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
     Ok(ServiceObject::value(
         class,
         &["Doctrine\\Common\\EventManager"],
-        Arc::new(EventManagerService {
-            manager: Arc::new(manager),
-            events,
-        }),
+        Arc::new(manager),
     ))
 }
