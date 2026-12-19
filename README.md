@@ -111,4 +111,7 @@ docker run -d --rm --name mongo-test --network mongo-test mongo:7.0
 docker rm -f mongo-test && docker network rm mongo-test
 ```
 
+A skipped test prints `skipped: MONGODB_URI is not set`, and cargo still lists it as
+passed: only a run with a server checks these tests.
+
 Not affiliated with or endorsed by the Doctrine Project. See LICENSE and LICENSE-UPSTREAM for copyright and license notices.
