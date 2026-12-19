@@ -51,7 +51,7 @@ tmp=$(mktemp)
 $docker run --rm --network "$run" -e MONGODB_URI=mongodb://mongo:27017/ \
     -v "$root:/work:ro" -v "$root/$vendor:/oracle:ro" "$image" \
     "oracle/recorders/$target.php" > "$tmp"
-python -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$tmp"
+python -c 'import json, sys; json.load(sys.stdin.buffer)' < "$tmp"
 mkdir -p "$data"
 mv "$tmp" "$data/$target.json"
 echo "wrote $data/$target.json" >&2
