@@ -1,0 +1,105 @@
+//! The `doctrine_mongodb` tree against PHP: the processed configuration
+//! (or the exception) and the deprecations for each recorded case, and the
+//! YAML and XML reference dumps (`scripts/record.sh configuration`,
+//! `tests/data/configuration.json`).
+//!
+//! Upstream: none
+
+use std::sync::LazyLock;
+
+use doctrine_mongodb_bundle::dependency_injection::configuration::Configuration;
+use php_value::Value;
+use php_value::vectors::{Outcome, base64, decode, outcome};
+use serde_json::Value as Json;
+use symfony_config::Processor;
+use symfony_config::definition::dumper::{XmlReferenceDumper, YamlReferenceDumper};
+
+use crate::di_support::installed;
+
+static DATA: LazyLock<Json> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("data/configuration.json")).expect("configuration.json")
+});
+
+#[test]
+fn processed_configurations() {
+    installed();
+    let mut failures = Vec::new();
+    let cases = DATA["cases"].as_array().expect("cases");
+    for case in cases {
+        let name = case[0].as_str().expect("name");
+        let Value::Array(configs) = decode(&case[1]).expect("configs") else {
+            panic!("{name}: configs");
+        };
+        let expected = outcome(&case[2]).expect("outcome");
+        let expected_deprecations: Vec<&str> = case[3]
+            .as_array()
+            .expect("deprecations")
+            .iter()
+            .filter_map(Json::as_str)
+            .collect();
+
+        let (result, deprecations) = symfony_deprecation_contracts::collect(|| {
+            Processor::new().process_configuration(&Configuration::new(), &configs)
+        });
+        let deprecations: Vec<String> = deprecations
+            .iter()
+            .map(|d| String::from_utf8_lossy(&d.message).into_owned())
+            .collect();
+        let actual = match result {
+            Ok(config) => Outcome::Value(Value::Array(config)),
+            Err(e) => Outcome::Throws {
+                class: e.class().name().to_owned(),
+                message: String::from_utf8_lossy(e.get_message()).into_owned(),
+            },
+        };
+        let same = match (&expected, &actual) {
+            (Outcome::Value(e), Outcome::Value(a)) => e.identical(a),
+            (
+                Outcome::Throws { class, message },
+                Outcome::Throws {
+                    class: actual_class,
+                    message: actual_message,
+                },
+            ) => class == actual_class && message == actual_message,
+            _ => false,
+        };
+        if !same {
+            failures.push(format!("{name}:\n  php:  {expected:?}\n  rust: {actual:?}"));
+        } else if deprecations != expected_deprecations {
+            failures.push(format!(
+                "{name}: deprecations\n  php:  {expected_deprecations:?}\n  rust: {deprecations:?}"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases differ:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
+
+/// The recorded dump `key` ("yaml" or "xml").
+fn dump(key: &str) -> String {
+    let text = base64(DATA[key].as_str().expect(key)).expect("base64");
+    String::from_utf8(text).expect("utf-8")
+}
+
+#[test]
+fn yaml_reference_dump() {
+    let actual = YamlReferenceDumper::new()
+        .dump(&Configuration::new())
+        .expect("dump");
+
+    assert_eq!(dump("yaml"), String::from_utf8_lossy(&actual));
+}
+
+#[test]
+fn xml_reference_dump() {
+    let actual = XmlReferenceDumper::new()
+        .dump(&Configuration::new(), None)
+        .expect("dump");
+
+    assert_eq!(dump("xml"), String::from_utf8_lossy(&actual));
+}
