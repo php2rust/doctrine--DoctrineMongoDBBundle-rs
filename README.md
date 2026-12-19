@@ -30,6 +30,8 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 
 ## Differences from upstream
 
+- `DoctrineMongoDBMappingsPass`'s XML and PHP factories take `MappedNamespace`
+  values (`directory`, `namespace`) for PHP's `$directory => $namespace` map.
 - The service files (`config/*.php`) and the extension define every service
   upstream defines. The ones this port can also construct
   (`services::run_time_classes()`, adopted by the bundle's `build()`) are
@@ -66,8 +68,9 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 A row is `ported` when the whole upstream test is. Tests whose name does not
 start with `test` are this port's own. `tests/data/*.json` is recorded from
 PHP by `scripts/record.sh`: the configuration, the container the extension
-builds, and a FrameworkBundle kernel configured as zenstruck/foundry's, with
-the output of its schema commands on a MongoDB server.
+builds, the order of `DoctrineMongoDBMappingsPass`'s mappings, and a
+FrameworkBundle kernel configured as zenstruck/foundry's, with the output of its
+schema commands on a MongoDB server.
 
 `XmlMongoDBExtensionTest` is n/a: Symfony 8 has no DI `XmlFileLoader`.
 
