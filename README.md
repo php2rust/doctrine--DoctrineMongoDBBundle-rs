@@ -25,8 +25,8 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 
 | Package | Tests | Ported | n/a | Pending |
 |---|---:|---:|---:|---:|
-| doctrine/mongodb-odm-bundle | 110 | 49 | 14 | 47 |
-| **Total** | 110 | 49 | 14 | 47 |
+| doctrine/mongodb-odm-bundle | 110 | 50 | 14 | 46 |
+| **Total** | 110 | 50 | 14 | 46 |
 
 ## Differences from upstream
 
@@ -83,7 +83,8 @@ Pending, and why:
   ODM's encryption.
 - The cache warmers' `testWarmerExecuted` and `testWarmerNotExecuted` mock
   the generators of the files this port has not.
-- `ServiceRepositoryTest` has a GridFS repository.
+- `ServiceRepositoryTest`'s `testRepositoryServiceWiring` has a GridFS
+  repository.
 - `DocumentValueResolverFunctionalTest`, `FixtureIntegrationTest`, and the
   form, validator, data collector, stopwatch, XML driver and other command
   tests: zenstruck/foundry's tests do not use these parts.

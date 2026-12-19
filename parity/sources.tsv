@@ -41,5 +41,6 @@ crates/mongodb-odm-bundle/tests/container_test.rs	doctrine/mongodb-odm-bundle	te
 crates/mongodb-odm-bundle/tests/doctrine_mongodb_extension_test.rs	doctrine/mongodb-odm-bundle	tests/DependencyInjection/DoctrineMongoDBExtensionTest.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25
 crates/mongodb-odm-bundle/tests/manager_registry_test.rs	doctrine/mongodb-odm-bundle	tests/ManagerRegistryTest.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25
 crates/mongodb-odm-bundle/tests/repository/container_repository_factory_test.rs	doctrine/mongodb-odm-bundle	tests/Repository/ContainerRepositoryFactoryTest.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25
+crates/mongodb-odm-bundle/tests/service_repository_test.rs	doctrine/mongodb-odm-bundle	tests/ServiceRepositoryTest.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25
 crates/mongodb-odm-bundle/tests/yaml_mongodb_extension_test.rs	doctrine/mongodb-odm-bundle	tests/DependencyInjection/AbstractMongoDBExtensionTestCase.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25
 crates/mongodb-odm-bundle/tests/yaml_mongodb_extension_test.rs	doctrine/mongodb-odm-bundle	tests/DependencyInjection/YamlMongoDBExtensionTest.php	d0b69b43e37f3cd957d7b2b5564f61a73d77ce25

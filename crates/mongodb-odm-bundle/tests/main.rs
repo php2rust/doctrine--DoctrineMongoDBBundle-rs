@@ -27,5 +27,6 @@ mod manager_registry_test;
 mod repository {
     mod container_repository_factory_test;
 }
+mod service_repository_test;
 mod test_kernel;
 mod yaml_mongodb_extension_test;
