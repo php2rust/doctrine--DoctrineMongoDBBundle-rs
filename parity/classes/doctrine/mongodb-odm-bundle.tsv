@@ -1,26 +1,26 @@
 # doctrine/mongodb-odm-bundle at d0b69b43e37f3cd957d7b2b5564f61a73d77ce25: upstream file	classes	code lines	status	rust files
-config/cache_warmer.php	-	24	pending	
-config/command.php	-	52	pending	
-config/form.php	-	18	pending	
-config/logger.php	-	24	pending	
-config/messenger.php	-	12	pending	
-config/mongodb.php	-	50	pending	
-config/profiler.php	-	13	pending	
-config/validator.php	-	18	pending	
-config/value_resolver.php	-	20	pending	
-src/APM/CommandLoggerRegistry.php	CommandLoggerRegistry	30	pending	
+config/cache_warmer.php	-	24	ported	crates/mongodb-odm-bundle/src/config/cache_warmer.rs
+config/command.php	-	52	ported	crates/mongodb-odm-bundle/src/config/command.rs
+config/form.php	-	18	ported	crates/mongodb-odm-bundle/src/config/form.rs
+config/logger.php	-	24	ported	crates/mongodb-odm-bundle/src/config/logger.rs
+config/messenger.php	-	12	ported	crates/mongodb-odm-bundle/src/config/messenger.rs
+config/mongodb.php	-	50	ported	crates/mongodb-odm-bundle/src/config/mongodb.rs
+config/profiler.php	-	13	ported	crates/mongodb-odm-bundle/src/config/profiler.rs
+config/validator.php	-	18	ported	crates/mongodb-odm-bundle/src/config/validator.rs
+config/value_resolver.php	-	20	ported	crates/mongodb-odm-bundle/src/config/value_resolver.rs
+src/APM/CommandLoggerRegistry.php	CommandLoggerRegistry	30	ported	crates/mongodb-odm-bundle/src/apm.rs
 src/APM/PSRCommandLogger.php	PSRCommandLogger	46	pending	
 src/APM/StopwatchCommandLogger.php	StopwatchCommandLogger	54	pending	
-src/ArgumentResolver/DocumentValueResolver.php	DocumentValueResolver	17	pending	
-src/Attribute/AsDocumentListener.php	AsDocumentListener	13	pending	
-src/Attribute/MapDocument.php	MapDocument	35	pending	
-src/CacheWarmer/HydratorCacheWarmer.php	HydratorCacheWarmer	46	pending	
-src/CacheWarmer/PersistentCollectionCacheWarmer.php	PersistentCollectionCacheWarmer	58	pending	
-src/CacheWarmer/ProxyCacheWarmer.php	ProxyCacheWarmer	52	pending	
+src/ArgumentResolver/DocumentValueResolver.php	DocumentValueResolver	17	ported	crates/mongodb-odm-bundle/src/argument_resolver.rs
+src/Attribute/AsDocumentListener.php	AsDocumentListener	13	ported	crates/mongodb-odm-bundle/src/attribute.rs
+src/Attribute/MapDocument.php	MapDocument	35	ported	crates/mongodb-odm-bundle/src/argument_resolver.rs
+src/CacheWarmer/HydratorCacheWarmer.php	HydratorCacheWarmer	46	ported	crates/mongodb-odm-bundle/src/cache_warmer.rs
+src/CacheWarmer/PersistentCollectionCacheWarmer.php	PersistentCollectionCacheWarmer	58	ported	crates/mongodb-odm-bundle/src/cache_warmer.rs
+src/CacheWarmer/ProxyCacheWarmer.php	ProxyCacheWarmer	52	ported	crates/mongodb-odm-bundle/src/cache_warmer.rs
 src/Command/ClearMetadataCacheDoctrineODMCommand.php	ClearMetadataCacheDoctrineODMCommand	32	pending	
-src/Command/CreateSchemaDoctrineODMCommand.php	CreateSchemaDoctrineODMCommand	31	pending	
-src/Command/DoctrineODMCommand.php	DoctrineODMCommand	23	pending	
-src/Command/DropSchemaDoctrineODMCommand.php	DropSchemaDoctrineODMCommand	31	pending	
+src/Command/CreateSchemaDoctrineODMCommand.php	CreateSchemaDoctrineODMCommand	31	ported	crates/mongodb-odm-bundle/src/command/create_schema_doctrine_odm_command.rs
+src/Command/DoctrineODMCommand.php	DoctrineODMCommand	23	ported	crates/mongodb-odm-bundle/src/command/mod.rs
+src/Command/DropSchemaDoctrineODMCommand.php	DropSchemaDoctrineODMCommand	31	ported	crates/mongodb-odm-bundle/src/command/drop_schema_doctrine_odm_command.rs
 src/Command/Encryption/DiagnosticCommand.php	DiagnosticCommand	136	pending	
 src/Command/Encryption/DumpFieldsMapCommand.php	DumpFieldsMapCommand	110	pending	
 src/Command/GenerateHydratorsDoctrineODMCommand.php	GenerateHydratorsDoctrineODMCommand	31	pending	
@@ -33,14 +33,14 @@ src/Command/UpdateSchemaDoctrineODMCommand.php	UpdateSchemaDoctrineODMCommand	31
 src/DataCollector/CommandDataCollector.php	CommandDataCollector	67	pending	
 src/DataCollector/ConnectionDiagnostic.php	ConnectionDiagnostic	65	pending	
 src/DataCollector/EncryptionDiagnostic.php	EncryptionDiagnostic	78	pending	
-src/DependencyInjection/Compiler/CreateHydratorDirectoryPass.php	CreateHydratorDirectoryPass	34	pending	
-src/DependencyInjection/Compiler/CreateProxyDirectoryPass.php	CreateProxyDirectoryPass	34	pending	
-src/DependencyInjection/Compiler/DoctrineMongoDBMappingsPass.php	DoctrineMongoDBMappingsPass	48	pending	
-src/DependencyInjection/Compiler/FixturesCompilerPass.php	FixturesCompilerPass	31	pending	
-src/DependencyInjection/Compiler/ServiceRepositoryCompilerPass.php	ServiceRepositoryCompilerPass	23	pending	
-src/DependencyInjection/Configuration.php	Configuration	495	pending	
-src/DependencyInjection/DoctrineMongoDBExtension.php	DoctrineMongoDBExtension	795	pending	
-src/DoctrineMongoDBBundle.php	DoctrineMongoDBBundle	96	pending	
+src/DependencyInjection/Compiler/CreateHydratorDirectoryPass.php	CreateHydratorDirectoryPass	34	ported	crates/mongodb-odm-bundle/src/dependency_injection/compiler/create_hydrator_directory_pass.rs
+src/DependencyInjection/Compiler/CreateProxyDirectoryPass.php	CreateProxyDirectoryPass	34	ported	crates/mongodb-odm-bundle/src/dependency_injection/compiler/create_proxy_directory_pass.rs
+src/DependencyInjection/Compiler/DoctrineMongoDBMappingsPass.php	DoctrineMongoDBMappingsPass	48	ported	crates/mongodb-odm-bundle/src/dependency_injection/compiler/doctrine_mongodb_mappings_pass.rs
+src/DependencyInjection/Compiler/FixturesCompilerPass.php	FixturesCompilerPass	31	ported	crates/mongodb-odm-bundle/src/dependency_injection/compiler/fixtures_compiler_pass.rs
+src/DependencyInjection/Compiler/ServiceRepositoryCompilerPass.php	ServiceRepositoryCompilerPass	23	ported	crates/mongodb-odm-bundle/src/dependency_injection/compiler/service_repository_compiler_pass.rs
+src/DependencyInjection/Configuration.php	Configuration	495	ported	crates/mongodb-odm-bundle/src/dependency_injection/configuration.rs
+src/DependencyInjection/DoctrineMongoDBExtension.php	DoctrineMongoDBExtension	795	ported	crates/mongodb-odm-bundle/src/dependency_injection/doctrine_mongodb_extension.rs
+src/DoctrineMongoDBBundle.php	DoctrineMongoDBBundle	96	ported	crates/mongodb-odm-bundle/src/doctrine_mongodb_bundle.rs
 src/Fixture/Fixture.php	Fixture	6	pending	
 src/Fixture/FixtureGroupInterface.php	FixtureGroupInterface	6	pending	
 src/Fixture/ODMFixtureInterface.php	ODMFixtureInterface	6	pending	
@@ -50,12 +50,12 @@ src/Form/DoctrineMongoDBTypeGuesser.php	DoctrineMongoDBTypeGuesser	142	pending
 src/Form/Type/DocumentType.php	DocumentType	46	pending	
 src/Loader/SymfonyFixturesLoader.php	SymfonyFixturesLoader	91	pending	
 src/Loader/SymfonyFixturesLoaderInterface.php	SymfonyFixturesLoaderInterface	9	pending	
-src/ManagerConfigurator.php	ManagerConfigurator	35	pending	
-src/ManagerRegistry.php	ManagerRegistry	39	pending	
+src/ManagerConfigurator.php	ManagerConfigurator	35	ported	crates/mongodb-odm-bundle/src/manager_configurator.rs
+src/ManagerRegistry.php	ManagerRegistry	39	ported	crates/mongodb-odm-bundle/src/manager_registry.rs
 src/Mapping/Driver/XmlDriver.php	XmlDriver	11	pending	
-src/Repository/ContainerRepositoryFactory.php	ContainerRepositoryFactory	58	pending	
-src/Repository/ServiceDocumentRepository.php	ServiceDocumentRepository	7	pending	
-src/Repository/ServiceDocumentRepositoryInterface.php	ServiceDocumentRepositoryInterface	5	pending	
+src/Repository/ContainerRepositoryFactory.php	ContainerRepositoryFactory	58	ported	crates/mongodb-odm-bundle/src/repository/container_repository_factory.rs
+src/Repository/ServiceDocumentRepository.php	ServiceDocumentRepository	7	ported	crates/mongodb-odm-bundle/src/repository/service_document_repository.rs
+src/Repository/ServiceDocumentRepositoryInterface.php	ServiceDocumentRepositoryInterface	5	ported	crates/mongodb-odm-bundle/src/repository/service_document_repository.rs
 src/Repository/ServiceGridFSRepository.php	ServiceGridFSRepository	7	pending	
-src/Repository/ServiceRepositoryTrait.php	ServiceRepositoryTrait	22	pending	
+src/Repository/ServiceRepositoryTrait.php	ServiceRepositoryTrait	22	ported	crates/mongodb-odm-bundle/src/repository/service_document_repository.rs
 src/Validator/Constraints/Unique.php	Unique Unique	18	pending	

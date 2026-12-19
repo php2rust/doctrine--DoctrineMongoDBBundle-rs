@@ -25,8 +25,66 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 
 | Package | Tests | Ported | n/a | Pending |
 |---|---:|---:|---:|---:|
-| doctrine/mongodb-odm-bundle | 110 | 0 | 0 | 110 |
-| **Total** | 110 | 0 | 0 | 110 |
+| doctrine/mongodb-odm-bundle | 110 | 48 | 0 | 62 |
+| **Total** | 110 | 48 | 0 | 62 |
+
+## Differences from upstream
+
+- The service files (`config/*.php`) and the extension define every service
+  upstream defines. The ones this port can also construct
+  (`services::run_time_classes()`, adopted by the bundle's `build()`) are
+  the registry, the clients, the document managers with their configuration,
+  configurator, mapping drivers and event manager, the repository factory,
+  the value resolver, the cache warmers, the command logger registry and the
+  two schema commands.
+- Service definitions only, with no Rust class behind them: the form type
+  and guesser, the unique validator, the data collector, the stopwatch
+  logger, the fixtures loader and the `cache:clear-metadata`,
+  `mapping:info`, `query`, `generate:*`, `fixtures:load`, `schema:shard`,
+  `schema:update` and `encryption:*` commands.
+- What the ODM port lacks: `setMetadataCache()` is accepted and not used;
+  enabled filters, a persistent collection factory, client-side encryption
+  and XML mappings are errors when the service is built. GridFS repositories
+  are not supported.
+- The MongoDB library port has no command monitoring: the command loggers
+  can be registered and log nothing.
+- No proxy, hydrator or collection classes are generated. The cache warmers
+  load the metadata of all documents and write nothing, and there is no
+  proxy autoloader.
+- `ManagerRegistry` resets a manager by removing the built service: the next
+  `get()` builds a new one (PHP resets the lazy object in place).
+- A repository service is an ODM `DocumentRepository` of the repository
+  class (`RepositoryObject`), and `#[MapDocument]` is the bridge's
+  `MapEntity`: Rust has no subclasses.
+- A custom type class needs its Rust type
+  (`manager_configurator::register_type_class()`).
+- The security `entity` user provider is not added: symfony-rs's
+  `SecurityExtension` cannot be reached from another bundle yet.
+
+## Tests
+
+A row is `ported` when the whole upstream test is. Tests whose name does not
+start with `test` are this port's own. `tests/data/*.json` is recorded from
+PHP by `scripts/record.sh`: the configuration, the container the extension
+builds, and a FrameworkBundle kernel configured as zenstruck/foundry's, with
+the output of its schema commands on a MongoDB server.
+
+Pending, and why:
+
+- `XmlMongoDBExtensionTest`: Symfony 8 removed the `XmlFileLoader` it loads
+  its files with.
+- `DoctrineMongoDBExtensionTest`:
+  `testTransactionalFlushConfigurationWhenNotSupported` and
+  `testAutoEncryptionMinimumODMVersion` are skipped by PHP with the pinned
+  ODM; `testEncryptionCommands` and three `testAutoEncryption*` rows need the
+  ODM's encryption; `testRegistryGetManagerForClass` needs its lazy ghost
+  objects.
+- The cache warmers' `testWarmerExecuted` and `testWarmerNotExecuted` mock
+  the generators of the files this port has not.
+- `ServiceRepositoryTest` has a GridFS repository.
+- `DocumentValueResolverFunctionalTest`, `FixtureIntegrationTest`, and the
+  form, validator, data collector, stopwatch, XML driver and other command
+  tests: zenstruck/foundry's tests do not use these parts.
 
 ## Checks
 
