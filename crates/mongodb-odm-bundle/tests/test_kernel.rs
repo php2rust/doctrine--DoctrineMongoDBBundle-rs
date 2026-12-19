@@ -44,14 +44,14 @@ use symfony_framework_bundle::dependency_injection::configuration::Platform;
 use symfony_http_kernel::kernel::{AppKernel, Kernel, KernelSubclass};
 
 /// The namespace of the mapped documents.
-const DOCUMENT_NAMESPACE: &str =
+pub const DOCUMENT_NAMESPACE: &str =
     "Doctrine\\Bundle\\MongoDBBundle\\Tests\\Fixtures\\FooBundle\\Document";
 /// `User::class`.
 pub const USER: &str =
     "Doctrine\\Bundle\\MongoDBBundle\\Tests\\Fixtures\\FooBundle\\Document\\User";
 
 /// The upstream checkout; `None` when it is not fetched.
-fn upstream() -> Option<String> {
+pub fn upstream() -> Option<String> {
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../upstream/doctrine/mongodb-odm-bundle"
@@ -66,7 +66,7 @@ fn upstream() -> Option<String> {
 
 /// Declares `User`: `#[Document(collection: 'doctrine_mongodb_test_user')]`
 /// with `#[Id(strategy: 'NONE')] $id`.
-fn declare_documents(upstream: &str) {
+pub fn declare_documents(upstream: &str) {
     declare_class(
         ClassInfo::class(USER)
             .file(format!(
@@ -94,7 +94,7 @@ pub static DATA: LazyLock<Json> = LazyLock::new(|| {
 });
 
 /// Where `ROOT` is here: a directory under the system's temporary one.
-static ROOT: LazyLock<String> = LazyLock::new(|| {
+pub static ROOT: LazyLock<String> = LazyLock::new(|| {
     let dir = env::temp_dir().join(format!("mongodb-odm-bundle-kernel-{}", process::id()));
     fs::create_dir_all(&dir).expect("root");
     let real = realpath(dir.to_string_lossy().as_bytes()).expect("realpath");
@@ -103,9 +103,9 @@ static ROOT: LazyLock<String> = LazyLock::new(|| {
 
 /// The classes PHP declared (upstream's files where they are here), with
 /// the Rust constructors of the classes the kernel's boot creates.
-fn classes(upstream: &str) -> ClassRegistry {
+pub fn classes(data: &Json, upstream: &str) -> ClassRegistry {
     let classes: Json = serde_json::from_str(
-        &DATA["classes"]
+        &data["classes"]
             .to_string()
             .replace("ROOT/project", upstream),
     )
@@ -118,23 +118,23 @@ fn classes(upstream: &str) -> ClassRegistry {
 }
 
 /// `vendor/composer/installed.php` of the recorded install.
-fn install() {
-    let versions = recorded_classes::installed_versions(&DATA["versions"]);
+pub fn install(data: &Json) {
+    let versions = recorded_classes::installed_versions(&data["versions"]);
     composer::set_installed_versions(versions.iter().map(|(n, v)| (n.as_str(), v.as_deref())));
-    let dev = DATA["dev"].as_array().expect("dev");
+    let dev = data["dev"].as_array().expect("dev");
     composer::set_dev_requirements(dev.iter().filter_map(Json::as_str));
 }
 
 /// The PHP extensions and `OPENSSL_CIPHER_*` constants of the recording.
-fn platform() -> Platform {
+pub fn platform(data: &Json) -> Platform {
     Platform {
-        extensions: DATA["platform"]["extensions"]
+        extensions: data["platform"]["extensions"]
             .as_array()
             .expect("extensions")
             .iter()
             .filter_map(|e| e.as_str().map(str::to_owned))
             .collect(),
-        openssl_ciphers: DATA["platform"]["openssl_ciphers"]
+        openssl_ciphers: data["platform"]["openssl_ciphers"]
             .as_object()
             .expect("openssl_ciphers")
             .iter()
@@ -147,10 +147,10 @@ fn platform() -> Platform {
 /// The files of symfony/validator's constraint validators, empty:
 /// `FrameworkBundle`'s `validator.php` loads `{validators_dir}/*Validator.php`
 /// as services, which globs the directory.
-fn validator_files() {
+pub fn validator_files(data: &Json) {
     const DIR: &str = "ROOT/vendor/symfony/validator/Constraints/";
     fs::create_dir_all(DIR.replace("ROOT", &ROOT)).expect("validator dir");
-    for file in DATA["classes"]
+    for file in data["classes"]
         .as_array()
         .expect("classes")
         .iter()
@@ -162,6 +162,25 @@ fn validator_files() {
             fs::write(file.replace("ROOT", &ROOT), b"").expect("validator file");
         }
     }
+}
+
+/// The bundles a kernel can make by name: those `FrameworkBundle` requires
+/// (symfony/console is installed), and itself.
+pub fn bundle_classes(data: &'static Json) -> BundleClasses {
+    BundleClasses::new()
+        .with(SERVICES_BUNDLE, Vec::new(), || {
+            Arc::new(ServicesBundle::bundle())
+        })
+        .with(
+            symfony_console_dependency_injection::CONSOLE_BUNDLE,
+            symfony_console_dependency_injection::ConsoleBundle::required_bundles(),
+            || Arc::new(symfony_console_dependency_injection::ConsoleBundle::bundle()),
+        )
+        .with(
+            FrameworkBundle::CLASS,
+            FrameworkBundle::required_bundles(),
+            move || Arc::new(FrameworkBundle::new(platform(data))),
+        )
 }
 
 /// `class TestKernel extends Kernel`.
@@ -180,26 +199,12 @@ impl TestKernel {
         static KERNELS: AtomicUsize = AtomicUsize::new(0);
         static FILES: Once = Once::new();
         let upstream = upstream()?;
-        install();
+        install(&DATA);
         declare_documents(&upstream);
-        FILES.call_once(validator_files);
+        FILES.call_once(|| validator_files(&DATA));
         let subclass = Self {
-            classes: Arc::new(classes(&upstream)),
-            // symfony/console is installed.
-            bundle_classes: BundleClasses::new()
-                .with(SERVICES_BUNDLE, Vec::new(), || {
-                    Arc::new(ServicesBundle::bundle())
-                })
-                .with(
-                    symfony_console_dependency_injection::CONSOLE_BUNDLE,
-                    symfony_console_dependency_injection::ConsoleBundle::required_bundles(),
-                    || Arc::new(symfony_console_dependency_injection::ConsoleBundle::bundle()),
-                )
-                .with(
-                    FrameworkBundle::CLASS,
-                    FrameworkBundle::required_bundles(),
-                    || Arc::new(FrameworkBundle::new(platform())),
-                ),
+            classes: Arc::new(classes(&DATA, &upstream)),
+            bundle_classes: bundle_classes(&DATA),
             project_dir: format!(
                 "{}/sf_kernel_{}",
                 *ROOT,
@@ -258,7 +263,7 @@ impl KernelSubclass for TestKernel {
 
     fn register_bundles(&self, _kernel: &AppKernel<Self>) -> Result<Vec<Arc<dyn BundleInterface>>> {
         Ok(vec![
-            Arc::new(FrameworkBundle::new(platform())),
+            Arc::new(FrameworkBundle::new(platform(&DATA))),
             Arc::new(DoctrineMongoDBBundle::new()),
         ])
     }

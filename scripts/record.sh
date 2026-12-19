@@ -10,7 +10,9 @@
 # from a Composer install of oracle/composer.json, made in
 # upstream/oracle-vendor/ with the composer:2 image on first use. Recorders
 # that talk to a server get MONGODB_URI, a mongo:7.0 container started on a
-# private Docker network for the run and removed after it.
+# private Docker network for the run and removed after it. The both_bundles
+# target uses its own install, of oracle/both_bundles/composer.json, in
+# upstream/oracle-vendor-both/.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -19,18 +21,23 @@ export MSYS_NO_PATHCONV=1
 docker=${DOCKER:-docker}
 data=crates/mongodb-odm-bundle/tests/data
 vendor=upstream/oracle-vendor
+composer=oracle/composer.json
 image=php2rust-mongodb-odm-bundle-oracle:8.4.27
 
 install() {
     [[ -f $vendor/vendor/autoload.php ]] && return 0
     mkdir -p "$vendor"
-    cp oracle/composer.json "$vendor/composer.json"
+    cp "$composer" "$vendor/composer.json"
     $docker run --rm -v "$root/$vendor:/app" -w /app composer:2 \
         install --no-interaction --no-dev --ignore-platform-reqs >&2
 }
 
 target=${1:?usage: scripts/record.sh TARGET}
 [[ -f oracle/recorders/$target.php ]] || { echo "no recorder oracle/recorders/$target.php" >&2; exit 2; }
+if [[ $target == both_bundles ]]; then
+    vendor=upstream/oracle-vendor-both
+    composer=oracle/both_bundles/composer.json
+fi
 install
 $docker build -q -t "$image" oracle >/dev/null
 

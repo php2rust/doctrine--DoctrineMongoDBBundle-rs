@@ -68,9 +68,10 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 A row is `ported` when the whole upstream test is. Tests whose name does not
 start with `test` are this port's own. `tests/data/*.json` is recorded from
 PHP by `scripts/record.sh`: the configuration, the container the extension
-builds, the order of `DoctrineMongoDBMappingsPass`'s mappings, and a
+builds, the order of `DoctrineMongoDBMappingsPass`'s mappings, a
 FrameworkBundle kernel configured as zenstruck/foundry's, with the output of its
-schema commands on a MongoDB server.
+schema commands on a MongoDB server, and a kernel with this bundle and
+DoctrineBundle, in both orders, which connects to no server.
 
 `XmlMongoDBExtensionTest` is n/a: Symfony 8 has no DI `XmlFileLoader`.
 

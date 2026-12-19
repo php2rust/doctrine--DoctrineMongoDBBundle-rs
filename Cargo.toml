@@ -33,6 +33,9 @@ php2rust-doctrine-persistence = { git = "https://github.com/php2rust/doctrine--p
 php2rust-doctrine-event-manager = { git = "https://github.com/php2rust/doctrine--event-manager-rs", rev = "24bcc34775482581fe9477f42e8a8ee6363b51a4" }
 psr-container = { git = "https://github.com/php2rust/php-fig--container-rs", rev = "2500d62562f51db2ab017a89f4e5fd404abbce73" }
 
+# The other Doctrine bundle, for the kernel that has both.
+doctrine-bundle = { package = "php2rust-doctrine-bundle", git = "https://github.com/php2rust/doctrine--DoctrineBundle-rs", rev = "DOCTRINE_BUNDLE_NEXT" }
+
 serde_json = "1.0.154"
 rstest = { version = "0.29.1", default-features = false }
 
@@ -48,6 +51,36 @@ php2rust-dom = { git = "https://github.com/php2rust/compatibility-tools-rs", rev
 php2rust-dom-html = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "CT_NEXT" }
 php2rust-date = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "CT_NEXT" }
 php2rust-intl = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "CT_NEXT" }
+
+# DoctrineBundle takes the Symfony crates from the repository's other name
+# symfony-rs, which GitHub redirects (301) to php2rust/symfony--symfony-rs:
+# the same repository, not a copy. The ORM, the DBAL and Twig name
+# symfony--symfony-rs, as this file does, at revisions of their own. This
+# patch gives all of them one copy of each Symfony crate, so that both
+# bundles share the bridge's ServiceObject type. Cargo refuses a patch to
+# the same URL, hence the two names. Move this rev together with the
+# revs above.
+[patch."https://github.com/php2rust/symfony--symfony-rs"]
+icu-transliterator = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+php2rust-symfony-console = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+php2rust-symfony-deprecation-contracts = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-cache = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-clock = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-config = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-console-dependency-injection = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-dependency-injection = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-doctrine-bridge = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-event-dispatcher-contracts = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-filesystem = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-finder = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-framework-bundle = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-http-foundation = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-http-kernel = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-process = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-stopwatch = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-string = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-translation-contracts = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
+symfony-yaml = { git = "https://github.com/php2rust/symfony-rs", rev = "SYMFONY_NEXT" }
 
 # Lints for every member (`[lints] workspace = true`), the same rule set as
 # symfony-rs and php2rust-compatibility-tools, plus the Google Rust style

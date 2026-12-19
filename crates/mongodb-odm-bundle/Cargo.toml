@@ -29,6 +29,8 @@ symfony-http-foundation = { workspace = true }
 symfony-http-kernel = { workspace = true }
 
 [dev-dependencies]
+# The kernel with both Doctrine bundles.
+doctrine-bundle = { workspace = true }
 php-value = { workspace = true, features = ["vectors"] }
 rstest = { workspace = true }
 serde_json = { workspace = true }

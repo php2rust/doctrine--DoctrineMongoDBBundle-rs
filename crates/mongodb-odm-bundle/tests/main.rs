@@ -11,6 +11,7 @@
     reason = "test code: PHPUnit's test names, and a panic is a test failure"
 )]
 
+mod both_bundles_test;
 mod cache_warmer_test;
 mod compiler {
     mod doctrine_mongodb_mappings_pass_test;
