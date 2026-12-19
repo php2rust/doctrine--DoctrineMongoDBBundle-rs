@@ -7,8 +7,37 @@ publish = false
 autotests = false
 description = "Port of doctrine/mongodb-odm-bundle (DoctrineMongoDBBundle): the doctrine_mongodb configuration, its extension and services"
 
+[lib]
+name = "doctrine_mongodb_bundle"
+
 [dependencies]
 php-value = { workspace = true }
+php2rust-doctrine-event-manager = { workspace = true }
+php2rust-doctrine-mongodb-odm = { workspace = true }
+php2rust-doctrine-persistence = { workspace = true }
+php2rust-mongodb = { workspace = true }
+psr-container = { workspace = true }
+symfony-cache = { workspace = true }
+symfony-config = { workspace = true }
+symfony-console = { workspace = true }
+symfony-dependency-injection = { workspace = true }
+# `security`: doctrine-bridge does not build without it.
+symfony-doctrine-bridge = { workspace = true, features = ["security"] }
+symfony-finder = { workspace = true }
+symfony-framework-bundle = { workspace = true }
+symfony-http-foundation = { workspace = true }
+symfony-http-kernel = { workspace = true }
+
+[dev-dependencies]
+php-value = { workspace = true, features = ["vectors"] }
+rstest = { workspace = true }
+serde_json = { workspace = true }
+# YamlReferenceDumper, for the recorded reference dumps.
+symfony-config = { workspace = true, features = ["yaml"] }
+symfony-console-dependency-injection = { workspace = true }
+symfony-dependency-injection = { workspace = true, features = ["vectors"] }
+symfony-deprecation-contracts = { workspace = true }
+symfony-yaml = { workspace = true }
 
 [[test]]
 name = "main"

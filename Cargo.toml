@@ -10,6 +10,34 @@ resolver = "3"
 [workspace.dependencies]
 php-value = { package = "php2rust-value", git = "https://github.com/php2rust/compatibility-tools", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
 
+# The Symfony components and bundles from php2rust/symfony--symfony-rs, pinned
+# to the commit the ODM port uses.
+symfony-cache = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-config = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-dependency-injection = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-http-kernel = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-http-foundation = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-finder = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-doctrine-bridge = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-console = { package = "php2rust-symfony-console", git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+# The test kernels (FrameworkBundle and DoctrineMongoDBBundle booted).
+symfony-framework-bundle = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-console-dependency-injection = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-yaml = { git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+symfony-deprecation-contracts = { package = "php2rust-symfony-deprecation-contracts", git = "https://github.com/php2rust/symfony--symfony-rs", rev = "fcb90001b145d75d614e3c13806edd4299353079" }
+
+# The Doctrine and MongoDB libraries, at the revisions the ODM port uses.
+php2rust-doctrine-mongodb-odm = { git = "https://github.com/php2rust/doctrine--mongodb-odm-rs", rev = "c9b67ad17e36584d36b52991ae714c6d03a91553" }
+php2rust-mongodb = { git = "https://github.com/php2rust/mongodb--mongo-php-library-rs", rev = "9fe3f7c604b7995936971a82cecf3656ebdd531c" }
+php2rust-doctrine-persistence = { git = "https://github.com/php2rust/doctrine--persistence-rs", rev = "cdceca844af7dedcb99f1a24b6c4234cb2c38b9e" }
+php2rust-doctrine-event-manager = { git = "https://github.com/php2rust/doctrine--event-manager-rs", rev = "6b7b1dc8689e3e58362aaed7c8da9dc87eb80543" }
+psr-container = { git = "https://github.com/php2rust/php-fig--container-rs", rev = "2500d62562f51db2ab017a89f4e5fd404abbce73" }
+
+# preg_match(), for the configuration tree.
+
+serde_json = "1.0.154"
+rstest = { version = "0.29.1", default-features = false }
+
 # One compatibility-tools rev for the whole build. Dependencies that name
 # compatibility-tools at another rev get this one, so Cargo builds one copy
 # of php2rust-value. Cargo refuses a patch to the same URL, so the patch
@@ -17,6 +45,10 @@ php-value = { package = "php2rust-value", git = "https://github.com/php2rust/com
 # redirects (301) to php2rust/compatibility-tools: the same repository.
 [patch."https://github.com/php2rust/compatibility-tools"]
 php2rust-value = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
+php2rust-dom = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
+php2rust-dom-html = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
+php2rust-date = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
+php2rust-intl = { git = "https://github.com/php2rust/compatibility-tools-rs", rev = "b28aed5cc2e6dee7cb958ed4095e8489a1d51a83" }
 
 # Lints for every member (`[lints] workspace = true`), the same rule set as
 # symfony-rs and php2rust-compatibility-tools, plus the Google Rust style
