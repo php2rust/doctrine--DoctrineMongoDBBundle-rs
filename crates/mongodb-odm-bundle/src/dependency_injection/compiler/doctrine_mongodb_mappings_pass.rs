@@ -27,11 +27,27 @@ const SYMFONY_FILE_LOCATOR: &str = "Doctrine\\Persistence\\Mapping\\Driver\\Symf
 #[derive(Debug, Clone)]
 pub struct DoctrineMongoDBMappingsPass(RegisterMappingsPass);
 
+/// An entry of a factory's `$mappings`, `$directory => $namespace`.
+///
+/// Both are strings; the named fields keep them from being swapped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MappedNamespace {
+    /// The directory of the mapping files.
+    pub directory: String,
+    /// The namespace of the classes they map.
+    pub namespace: String,
+}
+
 /// `$mappings` (directory => namespace) as an array.
-fn mapping_map(mappings: &[(String, String)]) -> PhpArray {
+fn mapping_map(mappings: &[MappedNamespace]) -> PhpArray {
     mappings
         .iter()
-        .map(|(directory, namespace)| (directory.as_str(), Value::from(namespace.as_str())))
+        .map(|mapping| {
+            (
+                mapping.directory.as_str(),
+                Value::from(mapping.namespace.as_str()),
+            )
+        })
         .collect()
 }
 
@@ -70,7 +86,7 @@ impl DoctrineMongoDBMappingsPass {
     /// $enabledParameter)`: `mappings` maps
     /// mapping directories to namespaces.
     pub fn create_xml_mapping_driver(
-        mappings: &[(String, String)],
+        mappings: &[MappedNamespace],
         manager_parameters: Vec<String>,
         enabled_parameter: Option<&str>,
     ) -> Self {
@@ -87,7 +103,7 @@ impl DoctrineMongoDBMappingsPass {
             Value::from(driver),
             mappings
                 .iter()
-                .map(|(_, namespace)| namespace.clone())
+                .map(|mapping| mapping.namespace.clone())
                 .collect(),
             manager_parameters,
             enabled_parameter,
@@ -98,7 +114,7 @@ impl DoctrineMongoDBMappingsPass {
     /// $enabledParameter)`: `mappings` maps mapping directories to
     /// namespaces.
     pub fn create_php_mapping_driver(
-        mappings: &[(String, String)],
+        mappings: &[MappedNamespace],
         manager_parameters: Vec<String>,
         enabled_parameter: Option<&str>,
     ) -> Self {
@@ -112,7 +128,7 @@ impl DoctrineMongoDBMappingsPass {
             Value::from(driver),
             mappings
                 .iter()
-                .map(|(_, namespace)| namespace.clone())
+                .map(|mapping| mapping.namespace.clone())
                 .collect(),
             manager_parameters,
             enabled_parameter,

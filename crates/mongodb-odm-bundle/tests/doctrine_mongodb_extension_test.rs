@@ -12,23 +12,37 @@
     reason = "the container shares extensions (Arc)"
 )]
 
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use doctrine_mongodb_bundle::argument_resolver::map_document;
 use doctrine_mongodb_bundle::dependency_injection::DoctrineMongoDBExtension;
-use doctrine_mongodb_bundle::dependency_injection::compiler::ServiceRepositoryCompilerPass;
+use doctrine_mongodb_bundle::dependency_injection::compiler::{
+    CreateProxyDirectoryPass, ServiceRepositoryCompilerPass,
+};
+use doctrine_mongodb_bundle::services::DocumentManagerObject;
 use php_value::{PhpArray, Value, php_array};
+use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rust_doctrine_mongodb_odm::mapping::attributes::{
+    ClassAttributes, Document, Field, Id, register_attributes,
+};
+use php2rust_doctrine_mongodb_odm::object::declare_class;
+use php2rust_doctrine_persistence::php_reflection::{ClassInfo, PropertyInfo};
 use rstest::rstest;
 use symfony_dependency_injection::class_metadata::{AttributeMetadata, ClassMetadata, Reflector};
-use symfony_dependency_injection::compiler::CompilerPassInterface as _;
+use symfony_dependency_injection::compiler::{
+    CompilerPassInterface as _, ResolveParameterPlaceHoldersPass,
+};
 use symfony_dependency_injection::extension::ExtensionInterface as _;
 use symfony_dependency_injection::reference::Reference;
-use symfony_dependency_injection::{Alias, ContainerBuilder, Definition, InvalidBehavior};
+use symfony_dependency_injection::{
+    Alias, ContainerBuilder, ContainerInterface as _, Definition, InvalidBehavior,
+};
 use symfony_doctrine_bridge::attribute::map_entity::MapEntity;
+use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 
 use crate::di_support::{
     FIXTURES, TEST_ATTRIBUTE_LISTENER, arr, assert_equals, assert_same, at, bundles, container,
-    dir, equals, method_calls, reference,
+    dir, equals, method_calls, reference, share,
 };
 
 /// `buildConfiguration($settings)`.
@@ -467,4 +481,86 @@ fn testAutoEncryptionWithEmptyKmsProvider() {
         at(&arr(&at(&driver_options, "autoEncryption")), "kmsProviders"),
         "",
     );
+}
+
+/// `Fixtures\\Bundles\\AttributesBundle\\Document\\TestDocument`.
+fn declare_test_document() -> String {
+    static ONCE: Once = Once::new();
+    let class = format!("{FIXTURES}\\Bundles\\AttributesBundle\\Document\\TestDocument");
+    ONCE.call_once(|| {
+        let file = format!(
+            "{}/Fixtures/Bundles/AttributesBundle/Document/TestDocument.php",
+            dir().expect("upstream/")
+        );
+        declare_class(
+            ClassInfo::class(&class)
+                .file(file)
+                .property(PropertyInfo::typed("id", "string", true).default_value(Value::Null))
+                .property(PropertyInfo::typed("name", "string", true).default_value(Value::Null)),
+        );
+        register_attributes(
+            ClassAttributes::new(&class)
+                .class(Document::default())
+                .property("id", [Id::default().into()])
+                .property("name", [Field::typed("string").into()]),
+        );
+    });
+    class
+}
+
+// "Symfony Lazy Objects" needs the LazyGhostTrait, which Symfony 8 removed.
+#[rstest]
+#[case::proxy_manager(php_array![
+    "enable_lazy_ghost_objects" => false,
+    "enable_native_lazy_objects" => false,
+])]
+#[case::native_lazy_objects(php_array!["enable_native_lazy_objects" => true])]
+fn testRegistryGetManagerForClass(#[case] mut config: PhpArray) {
+    if dir().is_none() {
+        return;
+    }
+    let test_document = declare_test_document();
+    let mut container = get_container(&["AttributesBundle"]);
+    config.insert(
+        "connections",
+        Value::from(php_array!["default" => php_array![]]),
+    );
+    config.insert(
+        "document_managers",
+        Value::from(php_array!["default" => php_array![
+            "mappings" => php_array!["AttributesBundle" => php_array!["type" => "attribute"]],
+        ]]),
+    );
+    load(build_configuration(&config), &mut container);
+    ResolveParameterPlaceHoldersPass::default()
+        .process(&mut container)
+        .unwrap();
+    ServiceRepositoryCompilerPass
+        .process(&mut container)
+        .unwrap();
+    CreateProxyDirectoryPass.process(&mut container).unwrap();
+
+    container.compile(false).unwrap();
+    let container = share(container);
+    let get = |id: &str| {
+        container
+            .get(id, InvalidBehavior::Exception)
+            .unwrap()
+            .unwrap()
+    };
+    let registry = ManagerRegistryObject::of(&get("doctrine_mongodb")).expect("a ManagerRegistry");
+    let dm = DocumentManagerObject::of(&get("doctrine_mongodb.odm.document_manager"))
+        .expect("a DocumentManager");
+
+    // Create a lazy object
+    let reference = dm
+        .get_reference(&test_document, &Value::from("some"))
+        .unwrap();
+    assert_eq!(test_document, reference.class());
+    let found = registry
+        .get_manager_for_class(reference.class())
+        .unwrap()
+        .and_then(document_manager_of)
+        .expect("The manager is found for the proxy document class");
+    assert!(Arc::ptr_eq(&dm, &found));
 }

@@ -14,7 +14,7 @@ use std::path::Path;
 
 pub use create_hydrator_directory_pass::CreateHydratorDirectoryPass;
 pub use create_proxy_directory_pass::CreateProxyDirectoryPass;
-pub use doctrine_mongodb_mappings_pass::DoctrineMongoDBMappingsPass;
+pub use doctrine_mongodb_mappings_pass::{DoctrineMongoDBMappingsPass, MappedNamespace};
 pub use fixtures_compiler_pass::FixturesCompilerPass;
 use php_value::Value;
 use php_value::path::dirname_str;

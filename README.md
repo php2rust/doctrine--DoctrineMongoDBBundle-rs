@@ -25,11 +25,13 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 
 | Package | Tests | Ported | n/a | Pending |
 |---|---:|---:|---:|---:|
-| doctrine/mongodb-odm-bundle | 110 | 48 | 0 | 62 |
-| **Total** | 110 | 48 | 0 | 62 |
+| doctrine/mongodb-odm-bundle | 110 | 49 | 14 | 47 |
+| **Total** | 110 | 49 | 14 | 47 |
 
 ## Differences from upstream
 
+- `DoctrineMongoDBMappingsPass`'s XML and PHP factories take `MappedNamespace`
+  values (`directory`, `namespace`) for PHP's `$directory => $namespace` map.
 - The service files (`config/*.php`) and the extension define every service
   upstream defines. The ones this port can also construct
   (`services::run_time_classes()`, adopted by the bundle's `build()`) are
@@ -66,19 +68,19 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 A row is `ported` when the whole upstream test is. Tests whose name does not
 start with `test` are this port's own. `tests/data/*.json` is recorded from
 PHP by `scripts/record.sh`: the configuration, the container the extension
-builds, and a FrameworkBundle kernel configured as zenstruck/foundry's, with
-the output of its schema commands on a MongoDB server.
+builds, the order of `DoctrineMongoDBMappingsPass`'s mappings, and a
+FrameworkBundle kernel configured as zenstruck/foundry's, with the output of its
+schema commands on a MongoDB server.
+
+`XmlMongoDBExtensionTest` is n/a: Symfony 8 has no DI `XmlFileLoader`.
 
 Pending, and why:
 
-- `XmlMongoDBExtensionTest`: Symfony 8 removed the `XmlFileLoader` it loads
-  its files with.
 - `DoctrineMongoDBExtensionTest`:
   `testTransactionalFlushConfigurationWhenNotSupported` and
   `testAutoEncryptionMinimumODMVersion` are skipped by PHP with the pinned
   ODM; `testEncryptionCommands` and three `testAutoEncryption*` rows need the
-  ODM's encryption; `testRegistryGetManagerForClass` needs its lazy ghost
-  objects.
+  ODM's encryption.
 - The cache warmers' `testWarmerExecuted` and `testWarmerNotExecuted` mock
   the generators of the files this port has not.
 - `ServiceRepositoryTest` has a GridFS repository.
@@ -111,5 +113,8 @@ docker run -d --rm --name mongo-test --network mongo-test mongo:7.0
 # MONGODB_URI=mongodb://mongo-test:27017/
 docker rm -f mongo-test && docker network rm mongo-test
 ```
+
+A skipped test prints `skipped: MONGODB_URI is not set`, and cargo still lists it as
+passed: only a run with a server checks these tests.
 
 Not affiliated with or endorsed by the Doctrine Project. See LICENSE and LICENSE-UPSTREAM for copyright and license notices.
