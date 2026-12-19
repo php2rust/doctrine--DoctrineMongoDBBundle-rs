@@ -1,8 +1,9 @@
 //! The ODM services of a document manager.
 //!
 //! `DoctrineMongoDBBundle`'s configuration defines them: the ODM
-//! `Configuration` with the setters the container calls, the mapping
-//! drivers (attribute and the chain) and the event manager.
+//! `Configuration` with the setters the container calls and the attribute
+//! mapping driver. The mapping driver chain and the event manager are the
+//! bridge's (`symfony_doctrine_bridge::services`).
 //!
 //! Rust differences:
 //! - `setMetadataCache()` is accepted and not used, and a persistent
@@ -19,23 +20,13 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use php_value::{PhpArray, Thrown, Value};
-use php2rust_doctrine_event_manager::{EventListener, ListenerError};
 use php2rust_doctrine_mongodb_odm::Configuration;
 use php2rust_doctrine_mongodb_odm::mapping::attribute_driver::AttributeDriver;
 use php2rust_doctrine_mongodb_odm::repository::RepositoryFactory;
-use php2rust_doctrine_persistence::mapping::driver::{
-    ClassLocator, ClassNames, MappingDriver, MappingDriverChain,
-};
-use symfony_dependency_injection::container_builder::container_of;
-use symfony_dependency_injection::container_interface::InvalidBehavior;
-use symfony_dependency_injection::exception::Result as DiResult;
-use symfony_dependency_injection::service_locator::ServiceLocator;
-use symfony_doctrine_bridge::container_aware_event_manager::{
-    ContainerAwareEventManager, InitialListener, ListenerRef,
-};
-use symfony_http_kernel::services::{arc_of, argument};
+use php2rust_doctrine_persistence::mapping::driver::{ClassLocator, MappingDriver};
+use symfony_doctrine_bridge::service_object::{Method, ServiceObject};
+use symfony_doctrine_bridge::services::{DRIVER_INTERFACES, DriverObject};
 
-use super::object::{Method, ServiceObject};
 use super::{DocumentManagerObject, string};
 use crate::cache_warmer::CacheWarmer;
 use crate::manager_configurator::ManagerConfigurator;
@@ -105,36 +96,10 @@ fn int_arg(arguments: &[Value], method: &str, position: usize, name: &str) -> Re
     }
 }
 
-/// A mapping driver service.
-pub type DriverObject = ServiceObject<dyn MappingDriver>;
-
-/// The interfaces of a mapping driver.
-pub const DRIVER_INTERFACES: &[&str] = &["Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver"];
-
 /// `Doctrine\ODM\MongoDB\Mapping\Driver\AttributeDriver`.
 pub const ATTRIBUTE_DRIVER: &str = AttributeDriver::CLASS;
 /// `Doctrine\Bundle\MongoDBBundle\Mapping\Driver\XmlDriver`.
 pub const XML_DRIVER: &str = "Doctrine\\Bundle\\MongoDBBundle\\Mapping\\Driver\\XmlDriver";
-/// `Doctrine\Persistence\Mapping\Driver\MappingDriverChain`.
-pub const MAPPING_DRIVER_CHAIN: &str = "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain";
-
-/// `Doctrine\Persistence\Mapping\Driver\ClassNames`.
-pub const CLASS_NAMES: &str = "Doctrine\\Persistence\\Mapping\\Driver\\ClassNames";
-
-/// A class locator object.
-pub type ClassLocatorObject = ServiceObject<dyn ClassLocator>;
-
-/// `new ClassNames($classNames)`.
-#[must_use]
-pub fn class_names(class_names: &PhpArray) -> Value {
-    let locator: Arc<dyn ClassLocator> =
-        Arc::new(ClassNames::new(class_names.values().map(string)));
-    ClassLocatorObject::value(
-        CLASS_NAMES,
-        &["Doctrine\\Persistence\\Mapping\\Driver\\ClassLocator"],
-        locator,
-    )
-}
 
 /// `new AttributeDriver($classLocator)`.
 #[must_use]
@@ -150,54 +115,6 @@ pub fn attribute_driver(paths: &PhpArray) -> Value {
     let driver: Arc<dyn MappingDriver> = Arc::new(AttributeDriver::new(&paths));
     DriverObject::value(ATTRIBUTE_DRIVER, DRIVER_INTERFACES, driver)
 }
-
-/// `new MappingDriverChain()`.
-#[must_use]
-pub fn mapping_driver_chain() -> Value {
-    let chain: Arc<dyn MappingDriver> = Arc::new(MappingDriverChain::new());
-    DriverObject::with_methods(
-        MAPPING_DRIVER_CHAIN,
-        DRIVER_INTERFACES,
-        chain,
-        CHAIN_METHODS,
-    )
-}
-
-const CHAIN_METHODS: &[Method<dyn MappingDriver>] = &[
-    ("addDriver", |chain, args| {
-        const METHOD: &str =
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain::addDriver";
-        let driver = object(
-            args,
-            METHOD,
-            0,
-            "nestedDriver",
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver",
-            DriverObject::of,
-        )?;
-        let namespace = string_arg(args, METHOD, 1, "namespace")?;
-        if let Some(chain) = chain.downcast_ref::<MappingDriverChain>() {
-            chain.add_driver(driver, &namespace);
-        }
-        Ok(Value::Null)
-    }),
-    ("setDefaultDriver", |chain, args| {
-        const METHOD: &str =
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain::setDefaultDriver";
-        let driver = object(
-            args,
-            METHOD,
-            0,
-            "driver",
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver",
-            DriverObject::of,
-        )?;
-        if let Some(chain) = chain.downcast_ref::<MappingDriverChain>() {
-            chain.set_default_driver(driver);
-        }
-        Ok(Value::Null)
-    }),
-];
 
 /// `ManagerConfigurator`'s methods the container calls.
 pub const MANAGER_CONFIGURATOR_METHODS: &[Method<ManagerConfigurator>] = &[
@@ -436,79 +353,3 @@ pub const CONFIGURATION_METHODS: &[Method<Mutex<Configuration>>] = &[
     // ManagerConfigurator).
     ("addFilter", |_, _| Ok(Value::Null)),
 ];
-
-/// An event listener service of the event manager.
-pub type ListenerObject = ServiceObject<dyn EventListener>;
-
-/// A function that gets a service of `ContainerAwareEventManager`'s
-/// container.
-type GetService = Arc<dyn Fn(&str) -> Result<Value, ListenerError> + Send + Sync>;
-
-/// `ContainerAwareEventManager`'s `ContainerInterface $container`: a
-/// service locator, or the `service_container` itself.
-fn listener_container(container: &Value, class: &str) -> DiResult<GetService> {
-    if let Some(locator) = arc_of::<ServiceLocator>(container) {
-        return Ok(Arc::new(move |id: &str| {
-            locator
-                .get(id)
-                .map_err(|e| Box::new(Thrown::new(e.class(), e.message(), 0)) as ListenerError)
-        }));
-    }
-    if let Some(container) = container_of(container) {
-        return Ok(Arc::new(move |id: &str| {
-            container
-                .get(id, InvalidBehavior::Exception)
-                .map(Option::unwrap_or_default)
-                .map_err(|e| Box::new(Thrown::new(e.class(), e.message(), 0)) as ListenerError)
-        }));
-    }
-    Err(super::type_error(
-        &format!("{class}::__construct"),
-        0,
-        "container",
-        "Psr\\Container\\ContainerInterface",
-        container,
-    ))
-}
-
-/// `new ContainerAwareEventManager($container, $listeners)`.
-pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
-    let class = ContainerAwareEventManager::CLASS;
-    let locator = listener_container(&argument(arguments, 0, "container"), class)?;
-    let mut listeners = Vec::new();
-    for entry in super::array(arguments, class, 1, "listeners")?.values() {
-        let Value::Array(entry) = entry else {
-            listeners.push(InitialListener::Other(entry.debug_type()));
-            continue;
-        };
-        let mut values = entry.values();
-        match (values.next(), values.next()) {
-            (Some(Value::Array(names)), Some(Value::String(id))) => {
-                listeners.push(InitialListener::Listener(
-                    names.values().map(string).collect(),
-                    ListenerRef::Service(id.to_string_lossy().into_owned()),
-                ));
-            }
-            _ => listeners.push(InitialListener::Other("array".to_owned())),
-        }
-    }
-    let locate = move |id: &str| -> Result<Arc<dyn EventListener>, ListenerError> {
-        let value = locator(id)?;
-        ListenerObject::of(&value).ok_or_else(|| {
-            Box::new(Thrown::new(
-                "TypeError",
-                format!(
-                    "The listener \"{id}\" is a {}, not an event listener",
-                    value.debug_type()
-                ),
-                0,
-            )) as ListenerError
-        })
-    };
-    let manager = ContainerAwareEventManager::new(Arc::new(locate), listeners);
-    Ok(ServiceObject::value(
-        class,
-        &["Doctrine\\Common\\EventManager"],
-        Arc::new(manager),
-    ))
-}

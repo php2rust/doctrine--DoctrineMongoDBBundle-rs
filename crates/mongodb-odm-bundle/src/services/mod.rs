@@ -7,7 +7,7 @@
 //! adds them to the container's classes.
 //!
 //! Each service is a PHP object that holds the Rust one
-//! ([`ServiceObject`]).
+//! ([`ServiceObject`], the bridge's, which `DoctrineBundle` uses too).
 //!
 //! Upstream: none
 
@@ -16,7 +16,6 @@
     reason = "services are shared by the container and the services that get them (Arc), as PHP shares objects"
 )]
 
-pub mod object;
 pub mod odm;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -34,15 +33,14 @@ use symfony_dependency_injection::argument::RewindableGenerator;
 use symfony_dependency_injection::class_metadata::{ClassMetadata, ClassRegistry, MethodMetadata};
 use symfony_dependency_injection::container_builder::container_of;
 use symfony_dependency_injection::exception::{Error, ErrorKind, Result};
-use symfony_doctrine_bridge::argument_resolver::entity_value_resolver::{
-    ENTITY_VALUE_RESOLVER, EntityValueResolver,
+use symfony_doctrine_bridge::argument_resolver::entity_value_resolver::ENTITY_VALUE_RESOLVER;
+use symfony_doctrine_bridge::attribute::map_entity::MapEntity;
+pub use symfony_doctrine_bridge::service_object::ServiceObject;
+use symfony_doctrine_bridge::services::{
+    self as bridge_services, ClassLocatorObject, EventManagerObject,
 };
-use symfony_doctrine_bridge::attribute::map_entity::{MAP_ENTITY, MapEntity};
-use symfony_doctrine_bridge::container_aware_event_manager::ContainerAwareEventManager;
-use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 use symfony_http_kernel::services::{ValueResolverObject, argument};
 
-pub use self::object::ServiceObject;
 use crate::apm::{
     COMMAND_LOGGER, CommandLogger, CommandLoggerInterface, CommandLoggerRegistry,
     PSR_COMMAND_LOGGER, STOPWATCH_COMMAND_LOGGER,
@@ -204,14 +202,14 @@ fn iterable(value: &Value) -> Result<Vec<Value>> {
 /// Adds the constructors of the services to `registry`.
 pub fn register_classes(registry: &mut ClassRegistry) {
     cache_services::register_classes(registry);
+    // MappingDriverChain, ClassNames, ContainerAwareEventManager and
+    // EntityValueResolver: DoctrineBundle has services of them too.
+    bridge_services::register_classes(registry);
     register_registry(registry);
     register_odm(registry);
     register_document_manager(registry);
     register_loggers(registry);
     register_kernel_services(registry);
-    add(registry, ContainerAwareEventManager::CLASS, |arguments| {
-        odm::event_manager(arguments)
-    });
     add(registry, RESOLVE_TARGET_DOCUMENT_LISTENER, |_| {
         Err(not_ported(RESOLVE_TARGET_DOCUMENT_LISTENER, "the listener"))
     });
@@ -294,18 +292,11 @@ fn register_odm(registry: &mut ClassRegistry) {
     });
     add(registry, odm::ATTRIBUTE_DRIVER, |arguments| {
         let paths = argument(arguments, 0, "paths");
-        if let Some(locator) = odm::ClassLocatorObject::of(&paths) {
+        if let Some(locator) = ClassLocatorObject::of(&paths) {
             return Ok(odm::attribute_driver_of_locator(locator));
         }
         let paths = array(arguments, odm::ATTRIBUTE_DRIVER, 0, "paths")?;
         Ok(odm::attribute_driver(&paths))
-    });
-    add(registry, odm::CLASS_NAMES, |arguments| {
-        let class_names = array(arguments, odm::CLASS_NAMES, 0, "classNames")?;
-        Ok(odm::class_names(&class_names))
-    });
-    add(registry, odm::MAPPING_DRIVER_CHAIN, |_| {
-        Ok(odm::mapping_driver_chain())
     });
     add(registry, odm::XML_DRIVER, |_| {
         Err(not_ported(odm::XML_DRIVER, "the XML mapping driver"))
@@ -336,16 +327,15 @@ fn register_document_manager(registry: &mut ClassRegistry) {
             let event_manager = if event_manager.is_null() {
                 None
             } else {
-                let service = ServiceObject::<ContainerAwareEventManager>::of(&event_manager)
-                    .ok_or_else(|| {
-                        type_error(
-                            CREATE,
-                            2,
-                            "eventManager",
-                            "?Doctrine\\Common\\EventManager",
-                            &event_manager,
-                        )
-                    })?;
+                let service = EventManagerObject::of(&event_manager).ok_or_else(|| {
+                    type_error(
+                        CREATE,
+                        2,
+                        "eventManager",
+                        "?Doctrine\\Common\\EventManager",
+                        &event_manager,
+                    )
+                })?;
                 let service: Arc<dyn EventManagerInterface> = service;
                 Some(service)
             };
@@ -439,43 +429,6 @@ fn register_kernel_services(registry: &mut ClassRegistry) {
         map_document(arguments)
             .map(MapEntity::object)
             .map_err(|e| error(&e))
-    });
-    add(registry, ENTITY_VALUE_RESOLVER, |arguments| {
-        let registry = required(
-            arguments,
-            ENTITY_VALUE_RESOLVER,
-            0,
-            "registry",
-            "Doctrine\\Persistence\\ManagerRegistry",
-            ManagerRegistryObject::of,
-        )?;
-        if !argument(arguments, 1, "expressionLanguage").is_null() {
-            return Err(not_ported(
-                ENTITY_VALUE_RESOLVER,
-                "an ExpressionLanguage service",
-            ));
-        }
-        let defaults = argument(arguments, 2, "defaults");
-        let defaults = if defaults.is_null() {
-            MapEntity::default()
-        } else {
-            MapEntity::of(&defaults).cloned().ok_or_else(|| {
-                type_error(
-                    "Symfony\\Bridge\\Doctrine\\ArgumentResolver\\EntityValueResolver::__construct",
-                    2,
-                    "defaults",
-                    MAP_ENTITY,
-                    &defaults,
-                )
-            })?
-        };
-        let type_aliases = string_map(&array(arguments, ENTITY_VALUE_RESOLVER, 3, "typeAliases")?);
-        Ok(ValueResolverObject::value(EntityValueResolver::new(
-            registry,
-            None,
-            defaults,
-            type_aliases,
-        )))
     });
     add(registry, DocumentValueResolver::CLASS, |arguments| {
         let resolver = required(
