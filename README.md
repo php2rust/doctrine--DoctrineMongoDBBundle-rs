@@ -25,8 +25,8 @@ An unofficial Rust port of [doctrine/mongodb-odm-bundle](https://github.com/doct
 
 | Package | Tests | Ported | n/a | Pending |
 |---|---:|---:|---:|---:|
-| doctrine/mongodb-odm-bundle | 110 | 48 | 0 | 62 |
-| **Total** | 110 | 48 | 0 | 62 |
+| doctrine/mongodb-odm-bundle | 110 | 49 | 14 | 47 |
+| **Total** | 110 | 49 | 14 | 47 |
 
 ## Differences from upstream
 
@@ -69,16 +69,15 @@ PHP by `scripts/record.sh`: the configuration, the container the extension
 builds, and a FrameworkBundle kernel configured as zenstruck/foundry's, with
 the output of its schema commands on a MongoDB server.
 
+`XmlMongoDBExtensionTest` is n/a: Symfony 8 has no DI `XmlFileLoader`.
+
 Pending, and why:
 
-- `XmlMongoDBExtensionTest`: Symfony 8 removed the `XmlFileLoader` it loads
-  its files with.
 - `DoctrineMongoDBExtensionTest`:
   `testTransactionalFlushConfigurationWhenNotSupported` and
   `testAutoEncryptionMinimumODMVersion` are skipped by PHP with the pinned
   ODM; `testEncryptionCommands` and three `testAutoEncryption*` rows need the
-  ODM's encryption; `testRegistryGetManagerForClass` needs its lazy ghost
-  objects.
+  ODM's encryption.
 - The cache warmers' `testWarmerExecuted` and `testWarmerNotExecuted` mock
   the generators of the files this port has not.
 - `ServiceRepositoryTest` has a GridFS repository.
