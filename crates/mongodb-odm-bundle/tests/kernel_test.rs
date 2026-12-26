@@ -14,11 +14,9 @@
 use std::env;
 use std::sync::Arc;
 
-use php_value::Value;
-use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
-use php2rust_doctrine_persistence::php_reflection::{
-    ReflectionClass, read_property, write_property,
-};
+use php2rs_compatibility_tools::value::Value;
+use php2rs_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rs_doctrine_persistence::php_reflection::{ReflectionClass, read_property, write_property};
 use symfony_console::input::input::Input;
 use symfony_console::output::output::BufferedOutput;
 use symfony_dependency_injection::container_interface::{ContainerInterface, InvalidBehavior};
@@ -40,7 +38,7 @@ fn boot(database: &str) -> Option<Arc<dyn KernelInterface>> {
 }
 
 /// `$kernel->getContainer()->get('test.service_container')->get($id)`.
-fn get(container: &Arc<dyn ContainerInterface>, id: &str) -> Value {
+pub fn get(container: &Arc<dyn ContainerInterface>, id: &str) -> Value {
     let get = |container: &dyn ContainerInterface, id: &str| {
         container
             .get(id, InvalidBehavior::Exception)

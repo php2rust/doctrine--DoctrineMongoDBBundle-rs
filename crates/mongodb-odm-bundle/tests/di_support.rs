@@ -20,10 +20,10 @@
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
-use doctrine_mongodb_bundle::attribute::AsDocumentListener;
-use doctrine_mongodb_bundle::services;
-use php_value::vectors::phpunit_equals;
-use php_value::{Key, PhpArray, Value};
+use php2rs_compatibility_tools::value::vectors::phpunit_equals;
+use php2rs_compatibility_tools::value::{Key, PhpArray, Value};
+use php2rs_doctrine_mongodb_odm_bundle::attribute::AsDocumentListener;
+use php2rs_doctrine_mongodb_odm_bundle::services;
 use symfony_dependency_injection::class_metadata::{ClassMetadata, ClassRegistry, MethodMetadata};
 use symfony_dependency_injection::loader::{SharedContainer, lock, shared};
 use symfony_dependency_injection::service_locator::register_classes;
@@ -141,7 +141,7 @@ pub fn bundles(bundles: &[&str]) -> (PhpArray, PhpArray) {
         );
         metadata_map.insert(
             *bundle,
-            Value::from(php_value::php_array![
+            Value::from(php2rs_compatibility_tools::value::php_array![
                 "path" => bundle_dir,
                 "namespace" => bundle_namespace,
             ]),

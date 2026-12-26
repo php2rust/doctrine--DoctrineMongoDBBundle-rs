@@ -16,16 +16,16 @@
 
 use std::sync::Arc;
 
-use doctrine_mongodb_bundle::repository::{
+use php2rs_compatibility_tools::value::object::StdClass;
+use php2rs_compatibility_tools::value::{PhpArray, Thrown, Value};
+use php2rs_doctrine_mongodb_odm::DocumentManager;
+use php2rs_doctrine_mongodb_odm::mapping::class_metadata::ClassMetadata;
+use php2rs_doctrine_mongodb_odm::repository::{DocumentRepository, RepositoryFactory as _};
+use php2rs_doctrine_mongodb_odm_bundle::repository::{
     ContainerRepositoryFactory, RepositoryObject, SERVICE_DOCUMENT_REPOSITORY_INTERFACE,
 };
-use php_value::object::StdClass;
-use php_value::{PhpArray, Thrown, Value};
-use php2rust_doctrine_mongodb_odm::DocumentManager;
-use php2rust_doctrine_mongodb_odm::mapping::class_metadata::ClassMetadata;
-use php2rust_doctrine_mongodb_odm::repository::{DocumentRepository, RepositoryFactory as _};
-use php2rust_doctrine_persistence::mapping::AbstractClassMetadataFactory as _;
-use php2rust_doctrine_persistence::php_reflection::{ClassInfo, register_class};
+use php2rs_doctrine_persistence::mapping::AbstractClassMetadataFactory as _;
+use php2rs_doctrine_persistence::php_reflection::{ClassInfo, register_class};
 use symfony_dependency_injection::Container;
 
 const STUB_REPOSITORY: &str = "Doctrine\\Bundle\\MongoDBBundle\\Tests\\Repository\\StubRepository";

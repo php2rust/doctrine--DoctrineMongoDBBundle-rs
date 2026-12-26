@@ -22,11 +22,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Once, PoisonError};
 use std::{env, fs, process};
 
-use doctrine_mongodb_bundle::DoctrineMongoDBBundle;
-use php_value::php_array;
-use php2rust_doctrine_mongodb_odm::mapping::attributes::{self, ClassAttributes};
-use php2rust_doctrine_mongodb_odm::object::declare_class;
-use php2rust_doctrine_persistence::php_reflection::{ClassInfo, PropertyInfo};
+use php2rs_compatibility_tools::value::{Value, php_array};
+use php2rs_doctrine_mongodb_odm::mapping::attributes::{self, ClassAttributes};
+use php2rs_doctrine_mongodb_odm::object::{declare_class, method, register_method};
+use php2rs_doctrine_mongodb_odm_bundle::DoctrineMongoDBBundle;
+use php2rs_doctrine_persistence::php_reflection::{
+    ClassInfo, MethodInfo, PropertyInfo, read_property,
+};
 use serde_json::Value as Json;
 use symfony_config::composer;
 use symfony_config::loader::LoaderInterface;
@@ -51,7 +53,7 @@ pub const USER: &str =
     "Doctrine\\Bundle\\MongoDBBundle\\Tests\\Fixtures\\FooBundle\\Document\\User";
 
 /// The upstream checkout; `None` when it is not fetched.
-fn upstream() -> Option<String> {
+pub fn upstream() -> Option<String> {
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../upstream/doctrine/mongodb-odm-bundle"
@@ -66,13 +68,19 @@ fn upstream() -> Option<String> {
 
 /// Declares `User`: `#[Document(collection: 'doctrine_mongodb_test_user')]`
 /// with `#[Id(strategy: 'NONE')] $id`.
-fn declare_documents(upstream: &str) {
+pub fn declare_documents(upstream: &str) {
     declare_class(
         ClassInfo::class(USER)
             .file(format!(
                 "{upstream}/tests/Fixtures/FooBundle/Document/User.php"
             ))
-            .property(PropertyInfo::new("id")),
+            .property(PropertyInfo::new("id"))
+            .method(MethodInfo::new("getId")),
+    );
+    register_method(
+        USER,
+        "getId",
+        method(|this, _| read_property(&**this, "id").unwrap_or(Ok(Value::Null))),
     );
     attributes::register_attributes(
         ClassAttributes::new(USER)
@@ -94,7 +102,7 @@ pub static DATA: LazyLock<Json> = LazyLock::new(|| {
 });
 
 /// Where `ROOT` is here: a directory under the system's temporary one.
-static ROOT: LazyLock<String> = LazyLock::new(|| {
+pub static ROOT: LazyLock<String> = LazyLock::new(|| {
     let dir = env::temp_dir().join(format!("mongodb-odm-bundle-kernel-{}", process::id()));
     fs::create_dir_all(&dir).expect("root");
     let real = realpath(dir.to_string_lossy().as_bytes()).expect("realpath");
@@ -103,7 +111,7 @@ static ROOT: LazyLock<String> = LazyLock::new(|| {
 
 /// The classes PHP declared (upstream's files where they are here), with
 /// the Rust constructors of the classes the kernel's boot creates.
-fn classes(upstream: &str) -> ClassRegistry {
+pub fn classes(upstream: &str) -> ClassRegistry {
     let classes: Json = serde_json::from_str(
         &DATA["classes"]
             .to_string()
@@ -118,7 +126,7 @@ fn classes(upstream: &str) -> ClassRegistry {
 }
 
 /// `vendor/composer/installed.php` of the recorded install.
-fn install() {
+pub fn install() {
     let versions = recorded_classes::installed_versions(&DATA["versions"]);
     composer::set_installed_versions(versions.iter().map(|(n, v)| (n.as_str(), v.as_deref())));
     let dev = DATA["dev"].as_array().expect("dev");
@@ -126,7 +134,7 @@ fn install() {
 }
 
 /// The PHP extensions and `OPENSSL_CIPHER_*` constants of the recording.
-fn platform() -> Platform {
+pub fn platform() -> Platform {
     Platform {
         extensions: DATA["platform"]["extensions"]
             .as_array()
@@ -147,7 +155,12 @@ fn platform() -> Platform {
 /// The files of symfony/validator's constraint validators, empty:
 /// `FrameworkBundle`'s `validator.php` loads `{validators_dir}/*Validator.php`
 /// as services, which globs the directory.
-fn validator_files() {
+pub fn validator_files() {
+    static FILES: Once = Once::new();
+    FILES.call_once(write_validator_files);
+}
+
+fn write_validator_files() {
     const DIR: &str = "ROOT/vendor/symfony/validator/Constraints/";
     fs::create_dir_all(DIR.replace("ROOT", &ROOT)).expect("validator dir");
     for file in DATA["classes"]
@@ -178,11 +191,10 @@ impl TestKernel {
     /// default database; `None` when `upstream/` is not fetched.
     pub fn boot(database: &str) -> Option<Arc<AppKernel<Self>>> {
         static KERNELS: AtomicUsize = AtomicUsize::new(0);
-        static FILES: Once = Once::new();
         let upstream = upstream()?;
         install();
         declare_documents(&upstream);
-        FILES.call_once(validator_files);
+        validator_files();
         let subclass = Self {
             classes: Arc::new(classes(&upstream)),
             // symfony/console is installed.
