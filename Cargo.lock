@@ -3289,7 +3289,7 @@ dependencies = [
 [[package]]
 name = "php2rs-doctrine-mongodb-odm"
 version = "0.1.0+2.17.5"
-source = "git+https://github.com/php2rust/doctrine--mongodb-odm-rs?branch=main#c05781eb5a26def122ad55ce4be987dee0b199a5"
+source = "git+https://github.com/php2rust/doctrine--mongodb-odm-rs?branch=main#6da72fbde6130a9601f958d5e90b870114b3c0b7"
 dependencies = [
  "php2rs-compatibility-tools",
  "php2rs-doctrine-collections",
@@ -3365,7 +3365,7 @@ dependencies = [
 [[package]]
 name = "php2rs-doctrine-persistence"
 version = "0.1.0+4.2.1"
-source = "git+https://github.com/php2rust/doctrine--persistence-rs?branch=main#b83509af74bcfc6e35bc8dac98981530e7e40adf"
+source = "git+https://github.com/php2rust/doctrine--persistence-rs?branch=main#4f403c6b65301f185dca04b4adc0b2acdf2e393c"
 dependencies = [
  "php2rs-compatibility-tools",
  "php2rs-doctrine-collections",
@@ -3795,7 +3795,7 @@ dependencies = [
 [[package]]
 name = "php2rust-doctrine-mongodb-odm"
 version = "0.1.0"
-source = "git+https://github.com/php2rust/doctrine--mongodb-odm-rs?branch=main#c05781eb5a26def122ad55ce4be987dee0b199a5"
+source = "git+https://github.com/php2rust/doctrine--mongodb-odm-rs?branch=main#6da72fbde6130a9601f958d5e90b870114b3c0b7"
 dependencies = [
  "php2rs-doctrine-mongodb-odm",
 ]
@@ -3818,7 +3818,7 @@ dependencies = [
 [[package]]
 name = "php2rust-doctrine-persistence"
 version = "0.1.0"
-source = "git+https://github.com/php2rust/doctrine--persistence-rs?branch=main#b83509af74bcfc6e35bc8dac98981530e7e40adf"
+source = "git+https://github.com/php2rust/doctrine--persistence-rs?branch=main#4f403c6b65301f185dca04b4adc0b2acdf2e393c"
 dependencies = [
  "php2rs-doctrine-persistence",
 ]
