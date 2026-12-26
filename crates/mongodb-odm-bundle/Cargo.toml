@@ -1,35 +1,82 @@
 [package]
-name = "php2rust-doctrine-mongodb-odm-bundle"
-version = "0.1.0"
+name = "php2rs-doctrine-mongodb-odm-bundle"
+# This crate's own version, then the version of doctrine/mongodb-odm-bundle it ports.
+version = "0.1.0+5.6.3"
 edition = "2024"
 license = "MIT"
+# Not published before the owner's decision.
 publish = false
 autotests = false
-description = "Port of doctrine/mongodb-odm-bundle (DoctrineMongoDBBundle): the doctrine_mongodb configuration, its extension and services"
+description = "Port of doctrine/mongodb-odm-bundle to Rust, with the behaviour of the PHP package"
+repository = "https://github.com/php2rust/doctrine--DoctrineMongoDBBundle-rs"
+homepage = "https://www.php2rust.io/"
+readme = "README.md"
+keywords = ["php", "php2rust", "doctrine", "mongodb", "symfony"]
+include = ["/build.rs", "/resources", "/src", "/README.md", "/LICENSE*", "/NOTICE*"]
 
-[lib]
-name = "doctrine_mongodb_bundle"
+
+[features]
+# `config/messenger.php`'s worker subscriber (symfony/messenger is in
+# upstream's require-dev only).
+messenger = [
+    "dep:symfony-event-dispatcher",
+    "dep:symfony-messenger",
+    "symfony-doctrine-bridge/messenger",
+]
+# The security extension's `mongodb` user provider (symfony/security-bundle
+# is in upstream's require-dev only).
+security-bundle = [
+    "dep:symfony-security-bundle",
+    "dep:symfony-security-core",
+    "symfony-doctrine-bridge/security-bundle",
+]
+# The profiler's panel, `Collector/mongodb.html.twig`: it extends a view of
+# symfony/web-profiler-bundle, which upstream's composer.json does not
+# require either.
+web-profiler = ["dep:symfony-twig-bridge", "dep:twig"]
 
 [dependencies]
-php-value = { workspace = true }
-php2rust-doctrine-event-manager = { workspace = true }
-php2rust-doctrine-mongodb-odm = { workspace = true }
-php2rust-doctrine-persistence = { workspace = true }
-php2rust-mongodb = { workspace = true }
+php2rs-compatibility-tools = { workspace = true, features = ["value"] }
+php2rs-doctrine-data-fixtures = { workspace = true, features = ["mongodb-odm"] }
+php2rs-doctrine-event-manager = { workspace = true }
+# `query-command`: `doctrine:mongodb:query`.
+php2rs-doctrine-mongodb-odm = { workspace = true, features = ["query-command"] }
+php2rs-doctrine-persistence = { workspace = true }
+php2rs-mongodb-mongodb = { workspace = true }
 psr-container = { workspace = true }
+psr-log = { workspace = true }
 symfony-cache = { workspace = true }
 symfony-config = { workspace = true }
 symfony-console = { workspace = true }
 symfony-dependency-injection = { workspace = true }
 # `security`: doctrine-bridge does not build without it.
 symfony-doctrine-bridge = { workspace = true, features = ["security"] }
+symfony-event-dispatcher = { workspace = true, optional = true }
+symfony-messenger = { workspace = true, optional = true }
+# The document value resolver's expressions.
+symfony-expression-language = { workspace = true }
 symfony-finder = { workspace = true }
+symfony-form = { workspace = true, features = ["dependency-injection"] }
 symfony-framework-bundle = { workspace = true }
 symfony-http-foundation = { workspace = true }
 symfony-http-kernel = { workspace = true }
+symfony-options-resolver = { workspace = true }
+symfony-security-bundle = { workspace = true, optional = true }
+symfony-security-core = { workspace = true, optional = true }
+symfony-stopwatch = { workspace = true }
+symfony-twig-bridge = { workspace = true, optional = true }
+# `doctrine:mongodb:encryption:dump-fields-map`.
+symfony-yaml = { workspace = true }
+symfony-validator = { workspace = true, features = ["dependency-injection"] }
+twig = { workspace = true, optional = true }
+
+[build-dependencies]
+# Compiles the views.
+twig = { workspace = true, optional = true }
 
 [dev-dependencies]
-php-value = { workspace = true, features = ["vectors"] }
+php2rs-compatibility-tools = { workspace = true, features = ["value", "vectors"] }
+php2rs-doctrine-collections = { workspace = true }
 rstest = { workspace = true }
 serde_json = { workspace = true }
 # YamlReferenceDumper, for the recorded reference dumps.
@@ -37,6 +84,10 @@ symfony-config = { workspace = true, features = ["yaml"] }
 symfony-console-dependency-injection = { workspace = true }
 symfony-dependency-injection = { workspace = true, features = ["vectors"] }
 symfony-deprecation-contracts = { workspace = true }
+symfony-routing = { workspace = true }
+symfony-type-info = { workspace = true }
+# The views that the panel extends.
+symfony-web-profiler-bundle = { workspace = true }
 symfony-yaml = { workspace = true }
 
 [[test]]

@@ -16,16 +16,24 @@
     reason = "services are shared by the container and the services that get them (Arc), as PHP shares objects"
 )]
 
+mod bridge;
+mod expression_language;
+pub mod fixtures;
+#[cfg(feature = "messenger")]
+mod messenger;
 pub mod object;
 pub mod odm;
+#[cfg(feature = "security-bundle")]
+mod security;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use php_value::{PhpArray, Thrown, Value};
-use php2rust_doctrine_event_manager::EventManagerInterface;
-use php2rust_doctrine_mongodb_odm::repository::RepositoryFactory;
-use php2rust_doctrine_mongodb_odm::{Configuration, DocumentManager};
-use php2rust_mongodb::Client;
+use php2rs_compatibility_tools::value::{PhpArray, Thrown, Value};
+use php2rs_doctrine_event_manager::EventManagerInterface;
+use php2rs_doctrine_mongodb_odm::apm::CommandLogger;
+use php2rs_doctrine_mongodb_odm::repository::RepositoryFactory;
+use php2rs_doctrine_mongodb_odm::{Configuration, DocumentManager};
+use php2rs_mongodb_mongodb::Client;
 use symfony_cache::dependency_injection as cache_services;
 use symfony_console::application::SharedCommand;
 use symfony_console::command::command::Command;
@@ -34,23 +42,37 @@ use symfony_dependency_injection::argument::RewindableGenerator;
 use symfony_dependency_injection::class_metadata::{ClassMetadata, ClassRegistry, MethodMetadata};
 use symfony_dependency_injection::container_builder::container_of;
 use symfony_dependency_injection::exception::{Error, ErrorKind, Result};
+use symfony_dependency_injection::logger_object::logger_of;
+use symfony_dependency_injection::service_locator::ServiceLocator;
 use symfony_doctrine_bridge::argument_resolver::entity_value_resolver::{
     ENTITY_VALUE_RESOLVER, EntityValueResolver,
 };
 use symfony_doctrine_bridge::attribute::map_entity::{MAP_ENTITY, MapEntity};
 use symfony_doctrine_bridge::container_aware_event_manager::ContainerAwareEventManager;
 use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
-use symfony_http_kernel::services::{ValueResolverObject, argument};
+use symfony_http_kernel::debug::services::StopwatchObject;
+use symfony_http_kernel::profiler::collector::collector;
+use symfony_http_kernel::profiler::services::collector_value;
+use symfony_http_kernel::services::{ValueResolverObject, arc_of, argument};
 
+use self::expression_language::{EXPRESSION_LANGUAGE, evaluator};
 pub use self::object::ServiceObject;
 use crate::apm::{
-    COMMAND_LOGGER, CommandLogger, CommandLoggerInterface, CommandLoggerRegistry,
-    PSR_COMMAND_LOGGER, STOPWATCH_COMMAND_LOGGER,
+    COMMAND_LOGGER, CommandLoggerInterface, CommandLoggerRegistry, PSRCommandLogger,
+    StopwatchCommandLogger,
 };
 use crate::argument_resolver::{DocumentValueResolver, MAP_DOCUMENT, map_document};
 use crate::cache_warmer::{CacheWarmer, Kind};
-use crate::command::{CreateSchemaDoctrineODMCommand, DropSchemaDoctrineODMCommand};
+use crate::command::encryption::{DiagnosticCommand, DumpFieldsMapCommand};
+use crate::command::{
+    ClearMetadataCacheDoctrineODMCommand, CreateSchemaDoctrineODMCommand,
+    DropSchemaDoctrineODMCommand, GenerateHydratorsDoctrineODMCommand,
+    GenerateProxiesDoctrineODMCommand, InfoDoctrineODMCommand, LoadDataFixturesDoctrineODMCommand,
+    QueryDoctrineODMCommand, ShardDoctrineODMCommand, UpdateSchemaDoctrineODMCommand,
+};
 use crate::container::psr_container_of;
+use crate::data_collector::{CommandDataCollector, ConnectionDiagnostic};
+use crate::loader::SYMFONY_FIXTURES_LOADER_INTERFACE;
 use crate::manager_configurator::ManagerConfigurator;
 use crate::manager_registry::ManagerRegistry;
 use crate::repository::ContainerRepositoryFactory;
@@ -159,14 +181,6 @@ fn string_map(array: &PhpArray) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A `LogicException` for a part of a service that is not ported.
-fn not_ported(class: &str, what: &str) -> Error {
-    Error::new(
-        ErrorKind::Other("LogicException".to_owned()),
-        format!("{class}: {what} is not ported."),
-    )
-}
-
 /// The class's metadata, as `registry` has it or new.
 fn metadata(registry: &ClassRegistry, class: &str) -> ClassMetadata {
     registry
@@ -208,12 +222,20 @@ pub fn register_classes(registry: &mut ClassRegistry) {
     register_odm(registry);
     register_document_manager(registry);
     register_loggers(registry);
+    register_data_collector(registry);
+    register_fixtures(registry);
+    bridge::register_classes(registry);
+    expression_language::register(registry);
+    #[cfg(feature = "messenger")]
+    messenger::register_classes(registry);
+    #[cfg(feature = "security-bundle")]
+    security::register_classes(registry);
     register_kernel_services(registry);
     add(registry, ContainerAwareEventManager::CLASS, |arguments| {
         odm::event_manager(arguments)
     });
     add(registry, RESOLVE_TARGET_DOCUMENT_LISTENER, |_| {
-        Err(not_ported(RESOLVE_TARGET_DOCUMENT_LISTENER, "the listener"))
+        Ok(odm::resolve_target_document_listener())
     });
 }
 
@@ -307,8 +329,11 @@ fn register_odm(registry: &mut ClassRegistry) {
     add(registry, odm::MAPPING_DRIVER_CHAIN, |_| {
         Ok(odm::mapping_driver_chain())
     });
-    add(registry, odm::XML_DRIVER, |_| {
-        Err(not_ported(odm::XML_DRIVER, "the XML mapping driver"))
+    add(registry, odm::XML_DRIVER, |arguments| {
+        let prefixes = array(arguments, odm::XML_DRIVER, 0, "prefixes")?;
+        let file_extension = argument(arguments, 1, "fileExtension");
+        let file_extension = (!file_extension.is_null()).then(|| string(&file_extension));
+        odm::xml_driver(&prefixes, file_extension.as_deref()).map_err(|e| error(&e))
     });
 }
 
@@ -362,21 +387,80 @@ fn register_document_manager(registry: &mut ClassRegistry) {
     registry.add_class(class);
 }
 
-/// A command logger service.
-fn command_logger(class: &'static str) -> Value {
-    let logger: Arc<dyn CommandLoggerInterface> = Arc::new(CommandLogger::default());
-    ServiceObject::value(class, &[COMMAND_LOGGER_INTERFACE], logger)
+/// An argument that is a service that `of` reads, or `null`.
+fn optional<T: ?Sized>(
+    arguments: &PhpArray,
+    class: &str,
+    position: i64,
+    name: &str,
+    type_name: &str,
+    of: impl Fn(&Value) -> Option<Arc<T>>,
+) -> Result<Option<Arc<T>>> {
+    if argument(arguments, position, name).is_null() {
+        return Ok(None);
+    }
+    required(arguments, class, position, name, type_name, of).map(Some)
+}
+
+/// The command logger that a service is.
+fn command_logger_of(value: &Value) -> Option<Arc<dyn CommandLoggerInterface>> {
+    ServiceObject::<dyn CommandLoggerInterface>::of(value)
+        .or_else(|| ServiceObject::<CommandLogger>::of(value).map(|logger| logger as _))
 }
 
 fn register_loggers(registry: &mut ClassRegistry) {
-    for class in [COMMAND_LOGGER, STOPWATCH_COMMAND_LOGGER, PSR_COMMAND_LOGGER] {
-        add(registry, class, move |_| Ok(command_logger(class)));
-    }
+    add(registry, COMMAND_LOGGER, |_| {
+        Ok(ServiceObject::value(
+            COMMAND_LOGGER,
+            &[COMMAND_LOGGER_INTERFACE],
+            Arc::new(CommandLogger::new()),
+        ))
+    });
+    add(registry, StopwatchCommandLogger::CLASS, |arguments| {
+        let stopwatch = optional(
+            arguments,
+            StopwatchCommandLogger::CLASS,
+            0,
+            "stopwatch",
+            "?Symfony\\Component\\Stopwatch\\Stopwatch",
+            StopwatchObject::of,
+        )?;
+        let logger: Arc<dyn CommandLoggerInterface> =
+            Arc::new(StopwatchCommandLogger::new(stopwatch));
+        Ok(ServiceObject::value(
+            StopwatchCommandLogger::CLASS,
+            &[COMMAND_LOGGER_INTERFACE],
+            logger,
+        ))
+    });
+    add(registry, PSRCommandLogger::CLASS, |arguments| {
+        let logger = optional(
+            arguments,
+            PSRCommandLogger::CLASS,
+            0,
+            "logger",
+            "?Psr\\Log\\LoggerInterface",
+            logger_of,
+        )?;
+        let prefix = argument(arguments, 1, "prefix");
+        let prefix = if prefix.is_null() {
+            PSRCommandLogger::PREFIX.to_owned()
+        } else {
+            string(&prefix)
+        };
+        let logger: Arc<dyn CommandLoggerInterface> =
+            Arc::new(PSRCommandLogger::new(logger, &prefix));
+        Ok(ServiceObject::value(
+            PSRCommandLogger::CLASS,
+            &[COMMAND_LOGGER_INTERFACE],
+            logger,
+        ))
+    });
     add(registry, CommandLoggerRegistry::CLASS, |arguments| {
         let loggers = iterable(&argument(arguments, 0, "commandLoggers"))?
             .iter()
             .map(|logger| {
-                ServiceObject::<dyn CommandLoggerInterface>::of(logger).ok_or_else(|| {
+                command_logger_of(logger).ok_or_else(|| {
                     type_error(
                         "Doctrine\\Bundle\\MongoDBBundle\\APM\\CommandLoggerRegistry::addLogger",
                         0,
@@ -392,6 +476,103 @@ fn register_loggers(registry: &mut ClassRegistry) {
             &[],
             Arc::new(CommandLoggerRegistry::new(loggers)),
         ))
+    });
+}
+
+/// The profiler's collector and the diagnostics.
+fn register_data_collector(registry: &mut ClassRegistry) {
+    add(registry, CommandDataCollector::CLASS, |arguments| {
+        let command_logger = required(
+            arguments,
+            CommandDataCollector::CLASS,
+            0,
+            "commandLogger",
+            COMMAND_LOGGER,
+            ServiceObject::<CommandLogger>::of,
+        )?;
+        Ok(collector_value(
+            CommandDataCollector::CLASS,
+            collector(Box::new(CommandDataCollector::new(
+                (*command_logger).clone(),
+            ))),
+            &["Symfony\\Component\\HttpKernel\\DataCollector\\DataCollector"],
+            Vec::new(),
+            None,
+        ))
+    });
+    add(registry, ConnectionDiagnostic::CLASS, |arguments| {
+        let class = ConnectionDiagnostic::CLASS;
+        let client = required(arguments, class, 0, "client", CLIENT, ClientObject::of)?;
+        let driver_options = array(arguments, class, 1, "driverOptions")?;
+        Ok(ServiceObject::value(
+            class,
+            &[],
+            Arc::new(ConnectionDiagnostic::new(client, driver_options)),
+        ))
+    });
+}
+
+/// The fixtures loader.
+fn register_fixtures(registry: &mut ClassRegistry) {
+    fixtures::register_classes(registry);
+}
+
+/// The command as a service.
+fn command_value(command: ConsoleResult<Command>) -> Result<Value> {
+    let command =
+        command.map_err(|e| Error::new(ErrorKind::Other(e.class().to_owned()), e.message()))?;
+    Ok(SharedCommand::new(command).to_value())
+}
+
+/// The commands that get services.
+fn register_commands_of_services(registry: &mut ClassRegistry) {
+    let manager_registry = |arguments: &PhpArray, class: &str| {
+        required(
+            arguments,
+            class,
+            0,
+            "registry",
+            ManagerRegistry::CLASS,
+            ManagerRegistryObject::of,
+        )
+    };
+    add(registry, InfoDoctrineODMCommand::CLASS, move |arguments| {
+        let registry = manager_registry(arguments, InfoDoctrineODMCommand::CLASS)?;
+        command_value(InfoDoctrineODMCommand::command(registry))
+    });
+    add(registry, DumpFieldsMapCommand::CLASS, move |arguments| {
+        let registry = manager_registry(arguments, DumpFieldsMapCommand::CLASS)?;
+        command_value(DumpFieldsMapCommand::command(registry))
+    });
+    add(
+        registry,
+        LoadDataFixturesDoctrineODMCommand::CLASS,
+        move |arguments| {
+            let class = LoadDataFixturesDoctrineODMCommand::CLASS;
+            let registry = manager_registry(arguments, class)?;
+            let loader = required(
+                arguments,
+                class,
+                1,
+                "fixturesLoader",
+                SYMFONY_FIXTURES_LOADER_INTERFACE,
+                fixtures::fixtures_loader_of,
+            )?;
+            command_value(LoadDataFixturesDoctrineODMCommand::command(
+                registry, loader,
+            ))
+        },
+    );
+    add(registry, DiagnosticCommand::CLASS, |arguments| {
+        let diagnostics = required(
+            arguments,
+            DiagnosticCommand::CLASS,
+            0,
+            "diagnostics",
+            "Symfony\\Contracts\\Service\\ServiceProviderInterface",
+            arc_of::<ServiceLocator>,
+        )?;
+        command_value(DiagnosticCommand::command(diagnostics))
     });
 }
 
@@ -418,7 +599,38 @@ fn register_kernel_services(registry: &mut ClassRegistry) {
             ))
         });
     }
-    let commands: [(&str, MakeCommand); 2] = [
+    register_commands(registry);
+    register_value_resolvers(registry);
+}
+
+/// The commands.
+fn register_commands(registry: &mut ClassRegistry) {
+    register_commands_of_services(registry);
+    let commands: [(&str, MakeCommand); 8] = [
+        (
+            ClearMetadataCacheDoctrineODMCommand::CLASS,
+            ClearMetadataCacheDoctrineODMCommand::command,
+        ),
+        (
+            GenerateHydratorsDoctrineODMCommand::CLASS,
+            GenerateHydratorsDoctrineODMCommand::command,
+        ),
+        (
+            GenerateProxiesDoctrineODMCommand::CLASS,
+            GenerateProxiesDoctrineODMCommand::command,
+        ),
+        (
+            QueryDoctrineODMCommand::CLASS,
+            QueryDoctrineODMCommand::command,
+        ),
+        (
+            ShardDoctrineODMCommand::CLASS,
+            ShardDoctrineODMCommand::command,
+        ),
+        (
+            UpdateSchemaDoctrineODMCommand::CLASS,
+            UpdateSchemaDoctrineODMCommand::command,
+        ),
         (
             CreateSchemaDoctrineODMCommand::CLASS,
             CreateSchemaDoctrineODMCommand::command,
@@ -429,12 +641,12 @@ fn register_kernel_services(registry: &mut ClassRegistry) {
         ),
     ];
     for (class, make) in commands {
-        add(registry, class, move |_| {
-            let command = make()
-                .map_err(|e| Error::new(ErrorKind::Other(e.class().to_owned()), e.message()))?;
-            Ok(SharedCommand::new(command).to_value())
-        });
+        add(registry, class, move |_| command_value(make()));
     }
+}
+
+/// `MapDocument` and the value resolvers.
+fn register_value_resolvers(registry: &mut ClassRegistry) {
     add(registry, MAP_DOCUMENT, |arguments| {
         map_document(arguments)
             .map(MapEntity::object)
@@ -449,12 +661,24 @@ fn register_kernel_services(registry: &mut ClassRegistry) {
             "Doctrine\\Persistence\\ManagerRegistry",
             ManagerRegistryObject::of,
         )?;
-        if !argument(arguments, 1, "expressionLanguage").is_null() {
-            return Err(not_ported(
-                ENTITY_VALUE_RESOLVER,
-                "an ExpressionLanguage service",
-            ));
-        }
+        let expression_language = match argument(arguments, 1, "expressionLanguage") {
+            Value::Null => None,
+            Value::Object(language)
+                if language.class() == EXPRESSION_LANGUAGE
+                    || language.instance_of(EXPRESSION_LANGUAGE) =>
+            {
+                Some(evaluator(language))
+            }
+            other => {
+                return Err(type_error(
+                    &format!("{ENTITY_VALUE_RESOLVER}::__construct"),
+                    1,
+                    "expressionLanguage",
+                    &format!("?{EXPRESSION_LANGUAGE}"),
+                    &other,
+                ));
+            }
+        };
         let defaults = argument(arguments, 2, "defaults");
         let defaults = if defaults.is_null() {
             MapEntity::default()
@@ -472,7 +696,7 @@ fn register_kernel_services(registry: &mut ClassRegistry) {
         let type_aliases = string_map(&array(arguments, ENTITY_VALUE_RESOLVER, 3, "typeAliases")?);
         Ok(ValueResolverObject::value(EntityValueResolver::new(
             registry,
-            None,
+            expression_language,
             defaults,
             type_aliases,
         )))

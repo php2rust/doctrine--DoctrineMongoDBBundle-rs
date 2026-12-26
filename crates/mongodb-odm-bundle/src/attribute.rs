@@ -4,7 +4,7 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle src/Attribute/AsDocumentListener.php
 
-use php_value::{Value, php_array};
+use php2rs_compatibility_tools::value::{Value, php_array};
 use symfony_dependency_injection::class_metadata::AttributeMetadata;
 
 /// `#[AsDocumentListener]`: service tag to autoconfigure document

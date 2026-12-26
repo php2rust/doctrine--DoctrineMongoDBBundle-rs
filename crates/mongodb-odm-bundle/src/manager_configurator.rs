@@ -1,11 +1,11 @@
 //! Port of `Doctrine\Bundle\MongoDBBundle\ManagerConfigurator`: the
 //! configurator of a document manager.
 //!
-//! Enabling filters is an error: the ODM port has no filter collection.
-//!
 //! `loadTypes()` gets class names; the Rust type of a class is one the ODM
 //! already registers, or one the application gives with
-//! [`register_type_class`].
+//! [`register_type_class`]. In the same way, the configuration names the
+//! class of a filter, which the application gives with
+//! [`register_filter_class`].
 //!
 //! `DoctrineMongoDBBundle` source copyright (c) Doctrine Project; distributed under MIT.
 //!
@@ -13,30 +13,65 @@
 
 #![expect(
     clippy::disallowed_types,
-    reason = "the ODM shares its mapping types (Arc)"
+    reason = "the ODM shares its mapping types and its filters (Arc)"
 )]
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use php_value::{Key, PhpArray, Thrown, Value};
-use php2rust_doctrine_mongodb_odm::DocumentManager;
-use php2rust_doctrine_mongodb_odm::types::{self, TypeRef};
+use php2rs_compatibility_tools::value::{Key, PhpArray, Thrown, Value};
+use php2rs_doctrine_mongodb_odm::DocumentManager;
+use php2rs_doctrine_mongodb_odm::query::{BsonFilter, FilterClass};
+use php2rs_doctrine_mongodb_odm::types::{self, TypeRef};
 
 /// The types [`register_type_class`] got.
 static TYPE_CLASSES: Mutex<Vec<TypeRef>> = Mutex::new(Vec::new());
+
+/// `new $className($dm)` of a filter class.
+pub type FilterConstructor =
+    Arc<dyn Fn(&Arc<DocumentManager>) -> Arc<dyn BsonFilter> + Send + Sync>;
+
+/// The filter classes [`register_filter_class`] got.
+static FILTER_CLASSES: Mutex<Vec<(String, FilterConstructor)>> = Mutex::new(Vec::new());
 
 #[expect(
     clippy::disallowed_methods,
     reason = "a panic in another thread leaves the data usable, as PHP has no poisoning"
 )]
-fn type_classes() -> MutexGuard<'static, Vec<TypeRef>> {
-    TYPE_CLASSES.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Makes `create` the constructor of the filter class `class`, for the
+/// `filters` of the configuration (PHP's autoloader finds the class).
+pub fn register_filter_class(class: &str, create: FilterConstructor) {
+    let class = class.trim_start_matches('\\');
+    let mut classes = lock(&FILTER_CLASSES);
+    classes.retain(|(known, _)| !known.eq_ignore_ascii_case(class));
+    classes.push((class.to_owned(), create));
+}
+
+/// The filter of the class, with its parameters.
+///
+/// # Errors
+///
+/// `Error` for a class that no one registered.
+pub fn filter_class(class: &str, parameters: PhpArray) -> Result<FilterClass, Thrown> {
+    let name = class.trim_start_matches('\\');
+    lock(&FILTER_CLASSES)
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        .map(|(known, create)| FilterClass {
+            class_name: known.clone(),
+            create: Arc::clone(create),
+            parameters,
+        })
+        .ok_or_else(|| Thrown::new("Error", format!("Class \"{name}\" not found"), 0))
 }
 
 /// Makes `type_object` the type of its class, for the `types` of the
 /// configuration (PHP's autoloader finds the class).
 pub fn register_type_class(type_object: TypeRef) {
-    let mut classes = type_classes();
+    let mut classes = lock(&TYPE_CLASSES);
     classes.retain(|known| !known.class().eq_ignore_ascii_case(type_object.class()));
     classes.push(type_object);
 }
@@ -44,7 +79,7 @@ pub fn register_type_class(type_object: TypeRef) {
 /// `new $class()`: the type of the class.
 fn type_of_class(class: &str) -> Result<TypeRef, Thrown> {
     let class = class.trim_start_matches('\\');
-    let registered = type_classes()
+    let registered = lock(&TYPE_CLASSES)
         .iter()
         .find(|known| known.class().eq_ignore_ascii_case(class))
         .map(Arc::clone);
@@ -93,16 +128,16 @@ impl ManagerConfigurator {
 
     /// `enableFilters($documentManager)`: enables filters for a given
     /// document manager.
-    fn enable_filters(&self, _document_manager: &DocumentManager) -> Result<(), Thrown> {
-        self.enabled_filters.first().map_or(Ok(()), |filter| {
-            Err(Thrown::new(
-                "LogicException",
-                format!(
-                    "The filter \"{filter}\" cannot be enabled: the ODM's filters are not ported."
-                ),
-                0,
-            ))
-        })
+    fn enable_filters(&self, document_manager: &DocumentManager) -> Result<(), Thrown> {
+        if self.enabled_filters.is_empty() {
+            return Ok(());
+        }
+
+        let filter_collection = document_manager.get_filter_collection();
+        for filter in &self.enabled_filters {
+            filter_collection.enable(filter)?;
+        }
+        Ok(())
     }
 
     /// `loadTypes($types)`: loads custom types.

@@ -5,7 +5,7 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle config/messenger.php
 
-use php_value::{PhpArray, php_array};
+use php2rs_compatibility_tools::value::{PhpArray, php_array};
 use symfony_dependency_injection::Result;
 use symfony_dependency_injection::loader::configurator::{ContainerConfigurator, service};
 
