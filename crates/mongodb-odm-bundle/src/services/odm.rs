@@ -12,6 +12,7 @@
     reason = "services are shared by the container and the services that get them (Arc), as PHP shares objects"
 )]
 
+use std::any::Any;
 use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
@@ -23,6 +24,7 @@ use php2rs_doctrine_mongodb_odm::persistent_collection::factory::PersistentColle
 use php2rs_doctrine_mongodb_odm::repository::RepositoryFactory;
 use php2rs_doctrine_mongodb_odm::tools::resolve_target_document_listener::ResolveTargetDocumentListener;
 use php2rs_doctrine_persistence::cache::{ArrayCachePool, CacheItemPool};
+use php2rs_doctrine_persistence::event::{EventListenerObject, EventManagerObject};
 use php2rs_doctrine_persistence::mapping::driver::{
     ClassLocator, ClassNames, MappingDriver, MappingDriverObject,
 };
@@ -516,7 +518,7 @@ type ServicePools = Vec<(Weak<dyn PhpObject>, Arc<dyn CacheItemPool>)>;
 /// `new ResolveTargetDocumentListener()`.
 #[must_use]
 pub fn resolve_target_document_listener() -> Value {
-    ServiceObject::with_methods(
+    ListenerObject::with_methods(
         super::RESOLVE_TARGET_DOCUMENT_LISTENER,
         &["Doctrine\\Common\\EventSubscriber"],
         Arc::new(ResolveTargetDocumentListener::new()),
@@ -525,21 +527,18 @@ pub fn resolve_target_document_listener() -> Value {
             let original = string_arg(args, METHOD, 0, "originalDocument")?;
             let new = string_arg(args, METHOD, 1, "newDocument")?;
             let mapping = array(args, METHOD, 2, "mapping")?;
-            listener.add_resolve_target_document(&original, &new, mapping);
+            if let Some(listener) =
+                (listener as &dyn Any).downcast_ref::<ResolveTargetDocumentListener>()
+            {
+                listener.add_resolve_target_document(&original, &new, mapping);
+            }
             Ok(Value::Null)
         })],
     )
 }
 
-/// The event listener that a service is.
-fn listener_of(value: &Value) -> Option<Arc<dyn EventListener>> {
-    ListenerObject::of(value).or_else(|| {
-        ServiceObject::<ResolveTargetDocumentListener>::of(value).map(|listener| listener as _)
-    })
-}
-
 /// An event listener service of the event manager.
-pub type ListenerObject = ServiceObject<dyn EventListener>;
+pub type ListenerObject = EventListenerObject;
 
 /// A function that gets a service of `ContainerAwareEventManager`'s
 /// container.
@@ -595,7 +594,7 @@ pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
     }
     let locate = move |id: &str| -> Result<Arc<dyn EventListener>, ListenerError> {
         let value = locator(id)?;
-        listener_of(&value).ok_or_else(|| {
+        ListenerObject::of(&value).ok_or_else(|| {
             Box::new(Thrown::new(
                 "TypeError",
                 format!(
@@ -607,9 +606,5 @@ pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
         })
     };
     let manager = ContainerAwareEventManager::new(Arc::new(locate), listeners);
-    Ok(ServiceObject::value(
-        class,
-        &["Doctrine\\Common\\EventManager"],
-        Arc::new(manager),
-    ))
+    Ok(EventManagerObject::value(class, Arc::new(manager)))
 }

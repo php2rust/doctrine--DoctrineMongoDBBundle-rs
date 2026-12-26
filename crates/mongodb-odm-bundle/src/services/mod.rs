@@ -29,10 +29,10 @@ mod security;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use php2rs_compatibility_tools::value::{PhpArray, Thrown, Value};
-use php2rs_doctrine_event_manager::EventManagerInterface;
 use php2rs_doctrine_mongodb_odm::apm::CommandLogger;
 use php2rs_doctrine_mongodb_odm::repository::RepositoryFactory;
 use php2rs_doctrine_mongodb_odm::{Configuration, DocumentManager};
+use php2rs_doctrine_persistence::event::EventManagerObject;
 use php2rs_mongodb_mongodb::Client;
 use symfony_cache::dependency_injection as cache_services;
 use symfony_console::application::SharedCommand;
@@ -361,18 +361,15 @@ fn register_document_manager(registry: &mut ClassRegistry) {
             let event_manager = if event_manager.is_null() {
                 None
             } else {
-                let service = ServiceObject::<ContainerAwareEventManager>::of(&event_manager)
-                    .ok_or_else(|| {
-                        type_error(
-                            CREATE,
-                            2,
-                            "eventManager",
-                            "?Doctrine\\Common\\EventManager",
-                            &event_manager,
-                        )
-                    })?;
-                let service: Arc<dyn EventManagerInterface> = service;
-                Some(service)
+                Some(EventManagerObject::of(&event_manager).ok_or_else(|| {
+                    type_error(
+                        CREATE,
+                        2,
+                        "eventManager",
+                        "?Doctrine\\Common\\EventManager",
+                        &event_manager,
+                    )
+                })?)
             };
             let manager =
                 DocumentManager::create(Some((*client).clone()), Some(config), event_manager)
