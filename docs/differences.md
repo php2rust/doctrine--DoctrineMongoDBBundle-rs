@@ -6,7 +6,7 @@ its reason, and the test that fixes the behaviour of the port where there is one
 differences of the ODM and of the MongoDB library are in their own repositories.
 
 Review: the ported code and tests compared with the PHP source on 2026-12-26. The tests ran
-on MongoDB 7.0. Not yet approved by the owner.
+on MongoDB 7.0. Approved by the owner on 2026-12-26.
 
 | No. | In PHP | In this port | Reason | Test |
 |---|---|---|---|---|
