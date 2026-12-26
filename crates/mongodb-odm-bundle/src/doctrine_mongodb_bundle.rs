@@ -1,9 +1,9 @@
 //! Port of Doctrine\Bundle\MongoDBBundle\DoctrineMongoDBBundle: the
 //! bundle, which registers the compiler passes and the command loggers.
 //!
-//! The security `entity` user provider (`EntityFactory`) is not added: the
-//! ported `SecurityExtension` cannot be reached from another bundle yet.
-//! There is no proxy autoloader: the ODM port generates no proxy classes.
+//! The security `mongodb` user provider (`EntityFactory`) is added with the
+//! feature `security-bundle`, the profiler's panel with the feature
+//! `web-profiler`. There is no proxy autoloader: the ODM port generates no proxy classes.
 //!
 //! `DoctrineMongoDBBundle` source copyright (c) Doctrine Project; distributed under MIT.
 //!
@@ -23,8 +23,12 @@ use symfony_dependency_injection::{ContainerBuilder, Error, ErrorKind, Result};
 use symfony_doctrine_bridge::dependency_injection::compiler_pass::{
     DoctrineValidationPass, RegisterEventListenersAndSubscribersPass,
 };
+#[cfg(feature = "security-bundle")]
+use symfony_doctrine_bridge::dependency_injection::security::user_provider::EntityFactory;
 use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 use symfony_http_kernel::bundle::{Bundle, BundleSubclass};
+#[cfg(feature = "security-bundle")]
+use symfony_security_bundle::dependency_injection::SecurityExtension;
 
 use crate::apm::CommandLoggerRegistry;
 use crate::dependency_injection::DoctrineMongoDBExtension;
@@ -33,6 +37,8 @@ use crate::dependency_injection::compiler::{
     ServiceRepositoryCompilerPass,
 };
 use crate::services::{self, ServiceObject, error};
+#[cfg(feature = "web-profiler")]
+use crate::views;
 
 /// `class DoctrineMongoDBBundle extends Bundle`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -45,6 +51,8 @@ impl DoctrineMongoDBBundle {
     /// `new DoctrineMongoDBBundle()`; `getPath()` is the package's
     /// directory under `vendor://`.
     pub fn new() -> Bundle<Self> {
+        #[cfg(feature = "web-profiler")]
+        views::install();
         Bundle::new(Self::CLASS, Self).with_path("vendor://doctrine/mongodb-odm-bundle")
     }
 }
@@ -119,8 +127,16 @@ impl BundleSubclass for DoctrineMongoDBBundle {
             container.add_compiler_pass(pass, type_, 0)?;
         }
 
-        // The user provider factory of the security extension is not added
-        // (see the module documentation).
+        #[cfg(feature = "security-bundle")]
+        if container.has_extension("security") {
+            let security = container.get_extension("security")?;
+            if let Some(security) = SecurityExtension::of(&*security) {
+                security.add_user_provider_factory(Arc::new(EntityFactory::new(
+                    "mongodb",
+                    "doctrine_mongodb.odm.security.user.provider",
+                )));
+            }
+        }
         Ok(())
     }
 

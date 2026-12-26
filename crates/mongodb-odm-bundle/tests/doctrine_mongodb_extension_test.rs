@@ -1,7 +1,5 @@
-//! `DoctrineMongoDBExtensionTest`. Not ported: the tests of what the ODM
-//! port has not (the encryption commands, the `autoEncryption` setters of
-//! its configuration, the lazy ghost objects of
-//! `testRegistryGetManagerForClass`), and the two tests that skip in PHP on
+//! `DoctrineMongoDBExtensionTest`. Not ported: the lazy ghost objects of
+//! `testRegistryGetManagerForClass`, and the two tests that skip in PHP on
 //! the pinned ODM (`testTransactionalFlushConfigurationWhenNotSupported`,
 //! `testAutoEncryptionMinimumODMVersion`).
 //!
@@ -14,19 +12,24 @@
 
 use std::sync::{Arc, Once};
 
-use doctrine_mongodb_bundle::argument_resolver::map_document;
-use doctrine_mongodb_bundle::dependency_injection::DoctrineMongoDBExtension;
-use doctrine_mongodb_bundle::dependency_injection::compiler::{
-    CreateProxyDirectoryPass, ServiceRepositoryCompilerPass,
-};
-use doctrine_mongodb_bundle::services::DocumentManagerObject;
-use php_value::{PhpArray, Value, php_array};
-use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
-use php2rust_doctrine_mongodb_odm::mapping::attributes::{
+use php2rs_compatibility_tools::value::{PhpArray, Value, php_array};
+use php2rs_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rs_doctrine_mongodb_odm::mapping::attributes::{
     ClassAttributes, Document, Field, Id, register_attributes,
 };
-use php2rust_doctrine_mongodb_odm::object::declare_class;
-use php2rust_doctrine_persistence::php_reflection::{ClassInfo, PropertyInfo};
+use php2rs_doctrine_mongodb_odm::object::declare_class;
+use php2rs_doctrine_mongodb_odm_bundle::argument_resolver::map_document;
+use php2rs_doctrine_mongodb_odm_bundle::command::encryption::{
+    DiagnosticCommand, DumpFieldsMapCommand,
+};
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::DoctrineMongoDBExtension;
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::compiler::{
+    CreateProxyDirectoryPass, ServiceRepositoryCompilerPass,
+};
+use php2rs_doctrine_mongodb_odm_bundle::services::{
+    ClientObject, ConfigurationObject, DocumentManagerObject,
+};
+use php2rs_doctrine_persistence::php_reflection::{ClassInfo, PropertyInfo};
 use rstest::rstest;
 use symfony_dependency_injection::class_metadata::{AttributeMetadata, ClassMetadata, Reflector};
 use symfony_dependency_injection::compiler::{
@@ -563,4 +566,234 @@ fn testRegistryGetManagerForClass(#[case] mut config: PhpArray) {
         .and_then(document_manager_of)
         .expect("The manager is found for the proxy document class");
     assert!(Arc::ptr_eq(&dm, &found));
+}
+
+/// `$array[$key]`, an array.
+fn array_at(array: &PhpArray, key: &str) -> PhpArray {
+    arr(&at(array, key))
+}
+
+/// What the `autoEncryption` tests look at: the driver options of the
+/// client's definition, and the ODM configuration.
+struct AutoEncryption {
+    driver_options: PhpArray,
+    default_kms_provider: Option<String>,
+    default_master_key: Option<PhpArray>,
+    odm_driver_options: PhpArray,
+}
+
+impl AutoEncryption {
+    /// `$loader->load([$config], $container)` with this `autoEncryption`
+    /// of the default connection.
+    fn load(mut container: ContainerBuilder, auto_encryption: PhpArray) -> Self {
+        load_auto_encryption(&mut container, auto_encryption);
+
+        let driver_options = container
+            .get_definition("doctrine_mongodb.odm.default_connection")
+            .unwrap()
+            .argument(2)
+            .unwrap();
+        let container = share(container);
+        let configuration = container
+            .get(
+                "doctrine_mongodb.odm.default_configuration",
+                InvalidBehavior::Exception,
+            )
+            .unwrap()
+            .unwrap();
+        let configuration = ConfigurationObject::of(&configuration).expect("a Configuration");
+        let configuration = configuration.lock().unwrap();
+        Self {
+            driver_options: arr(&driver_options),
+            default_kms_provider: configuration.get_default_kms_provider(),
+            default_master_key: configuration.get_default_master_key().unwrap(),
+            odm_driver_options: configuration.get_driver_options(),
+        }
+    }
+
+    /// `$driverOptions['autoEncryption']`.
+    fn client(&self) -> PhpArray {
+        array_at(&self.driver_options, "autoEncryption")
+    }
+
+    /// `$odmConfiguration->getDriverOptions()['autoEncryption']`.
+    fn odm(&self) -> PhpArray {
+        array_at(&self.odm_driver_options, "autoEncryption")
+    }
+}
+
+/// `$loader->load([$config], $container)` with this `autoEncryption` of
+/// the default connection, and `ServiceRepositoryCompilerPass`.
+fn load_auto_encryption(container: &mut ContainerBuilder, auto_encryption: PhpArray) {
+    load(
+        php_array![
+            "connections" => php_array![
+                "default" => php_array!["autoEncryption" => auto_encryption],
+            ],
+            "document_managers" => php_array!["default" => php_array![]],
+        ],
+        container,
+    );
+    ServiceRepositoryCompilerPass.process(container).unwrap();
+}
+
+#[test]
+fn testEncryptionCommands() {
+    let mut container = build_minimal_container();
+    load_auto_encryption(
+        &mut container,
+        php_array![
+            "kmsProvider" => php_array!["type" => "local", "key" => "base64_encoded_key"],
+        ],
+    );
+    let container = share(container);
+
+    for (id, class) in [
+        (
+            "doctrine_mongodb.odm.command.encryption_dump_fields_map",
+            DumpFieldsMapCommand::CLASS,
+        ),
+        (
+            "doctrine_mongodb.odm.command.encryption_diagnostic",
+            DiagnosticCommand::CLASS,
+        ),
+    ] {
+        let command = container.get(id, InvalidBehavior::Exception).unwrap();
+        let command = command.unwrap();
+        assert_eq!(class, command.as_object().unwrap().class());
+    }
+}
+
+#[test]
+fn testAutoEncryptionWithKeyVaultClientService() {
+    let mut container = build_minimal_container();
+
+    // Define a dummy service for the keyVaultClient
+    let dummy_service_id = "my_key_vault_client_service";
+    container
+        .register(dummy_service_id, Some("MongoDB\\Client"))
+        .unwrap();
+
+    let loaded = AutoEncryption::load(
+        container,
+        php_array![
+            "keyVaultNamespace" => "db.vault",
+            "keyVaultClient" => dummy_service_id,
+            "kmsProvider" => php_array!["type" => "local", "key" => "base64_encoded_key"],
+        ],
+    );
+
+    let mut client = loaded.client();
+    let key_vault_client = at(&client, "keyVaultClient");
+    assert!(Reference::from_value(&key_vault_client).is_some());
+    assert_equals(dummy_service_id, key_vault_client, "");
+    assert_equals("db.vault", at(&client, "keyVaultNamespace"), "");
+    assert_equals(
+        php_array!["local" => php_array!["key" => "base64_encoded_key"]],
+        at(&client, "kmsProviders"),
+        "",
+    );
+
+    // Auto encryption configuration should be set in the ODM configuration
+    assert_eq!(Some("local"), loaded.default_kms_provider.as_deref());
+    assert_eq!(None, loaded.default_master_key);
+    let mut odm = loaded.odm();
+    assert!(ClientObject::of(&at(&odm, "keyVaultClient")).is_some());
+
+    // Ensure the driver option set in the client matches the ODM configuration
+    // except for the keyVaultClient, which is a service reference
+    client.remove(&"keyVaultClient".into());
+    odm.remove(&"keyVaultClient".into());
+    assert_equals(client, odm, "");
+}
+
+#[test]
+fn testAutoEncryptionWithComplexKmsAndSchemaMap() {
+    let schema_map = php_array![
+        "db.coll.users" => php_array![
+            "bsonType" => "object",
+            "encryptMetadata" => php_array!["keyId" => "/dataKeyId"],
+            "properties" => php_array!["ssn" => php_array!["encrypt" => php_array![
+                "bsonType" => "string",
+                "algorithm" => "AEAD_AES_256_CBC_HMAC_SHA_512-Deterministic",
+            ]]],
+        ],
+    ];
+    let master_key = php_array![
+        "region" => "eu-west-3",
+        "key" => "arn:aws:kms:eu-west-3:123456789012:key/abcd1234-a123-456a-a12b-a123b4cd56ef",
+    ];
+    let loaded = AutoEncryption::load(
+        build_minimal_container(),
+        php_array![
+            "keyVaultNamespace" => "db.vault",
+            "kmsProvider" => php_array![
+                "type" => "aws",
+                "accessKeyId" => "test",
+                "secretAccessKey" => "secret",
+            ],
+            "schemaMap" => schema_map.clone(),
+            "masterKey" => master_key.clone(),
+        ],
+    );
+
+    let client = loaded.client();
+    assert_equals(
+        php_array!["aws" => php_array!["accessKeyId" => "test", "secretAccessKey" => "secret"]],
+        at(&client, "kmsProviders"),
+        "",
+    );
+    assert_equals(schema_map, at(&client, "schemaMap"), "");
+    assert_equals("db.vault", at(&client, "keyVaultNamespace"), "");
+
+    // Auto encryption configuration should be set in the ODM configuration
+    assert_eq!(Some("aws"), loaded.default_kms_provider.as_deref());
+    assert_same(master_key, loaded.default_master_key.clone().unwrap(), "");
+
+    // Ensure the driver option set in the client matches the ODM configuration
+    assert_equals(client, loaded.odm(), "");
+}
+
+#[test]
+fn testAutoEncryptionWithExtraOptions() {
+    let loaded = AutoEncryption::load(
+        build_minimal_container(),
+        php_array![
+            "keyVaultNamespace" => "db.vault",
+            "kmsProvider" => php_array!["type" => "local", "key" => "base64_encoded_key"],
+            "extraOptions" => php_array![
+                "cryptSharedLibPath" => "/another/path.so",
+                "cryptSharedLibRequired" => false,
+                "mongocryptdSpawnPath" => "/custom/mongocryptd",
+            ],
+        ],
+    );
+
+    let client = loaded.client();
+    let extra_options = array_at(&client, "extraOptions");
+    assert_equals(
+        "/another/path.so",
+        at(&extra_options, "cryptSharedLibPath"),
+        "",
+    );
+    assert_same(false, at(&extra_options, "cryptSharedLibRequired"), "");
+    assert_equals(
+        "/custom/mongocryptd",
+        at(&extra_options, "mongocryptdSpawnPath"),
+        "",
+    );
+
+    let driver_options = &loaded.driver_options;
+    assert!(driver_options.get(&"typeMap".into()).is_some()); // Default option
+    // Added by normalizeDriverOptions
+    let driver = array_at(driver_options, "driver");
+    assert_equals("symfony-mongodb", at(&driver, "name"), "");
+    assert!(driver.get(&"version".into()).is_some());
+
+    // Auto encryption configuration should be set in the ODM configuration
+    assert_eq!(Some("local"), loaded.default_kms_provider.as_deref());
+    assert_eq!(None, loaded.default_master_key);
+
+    // Ensure the driver option set in the client matches the ODM configuration
+    assert_equals(client, loaded.odm(), "");
 }

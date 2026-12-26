@@ -17,10 +17,10 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use php_value::json::encode as json_encode;
-use php_value::{Key, PhpArray, Value, path, php_array};
-use php2rust_doctrine_mongodb_odm::configuration::AUTOGENERATE_NEVER;
-use php2rust_doctrine_mongodb_odm::document_manager::client_type_map;
+use php2rs_compatibility_tools::value::json::encode as json_encode;
+use php2rs_compatibility_tools::value::{Key, PhpArray, Value, path, php_array};
+use php2rs_doctrine_mongodb_odm::configuration::AUTOGENERATE_NEVER;
+use php2rs_doctrine_mongodb_odm::document_manager::client_type_map;
 use symfony_config::definition::ConfigurationInterface;
 use symfony_config::loader::LoaderInterface;
 use symfony_config::{FileLocator, composer};

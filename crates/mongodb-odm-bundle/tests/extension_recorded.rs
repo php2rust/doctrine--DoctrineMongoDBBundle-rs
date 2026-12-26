@@ -21,10 +21,10 @@
 
 use std::sync::{Arc, LazyLock};
 
-use doctrine_mongodb_bundle::DoctrineMongoDBBundle;
-use doctrine_mongodb_bundle::dependency_injection::DoctrineMongoDBExtension;
-use php_value::vectors::decode;
-use php_value::{PhpArray, Value};
+use php2rs_compatibility_tools::value::vectors::decode;
+use php2rs_compatibility_tools::value::{PhpArray, Value};
+use php2rs_doctrine_mongodb_odm_bundle::DoctrineMongoDBBundle;
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::DoctrineMongoDBExtension;
 use serde_json::{Value as Json, json};
 use symfony_config::composer::{set_installed_versions, set_pretty_versions};
 use symfony_dependency_injection::class_metadata::ClassRegistry;

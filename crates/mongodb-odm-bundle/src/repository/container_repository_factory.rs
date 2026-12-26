@@ -6,8 +6,7 @@
 //! `new $repositoryClassName($documentManager, $uow, $metadata)` is the
 //! ODM's `DocumentRepository` of that class (a class persistence's class
 //! registry declares, which extends `DocumentRepository`), as the ODM's
-//! `DefaultRepositoryFactory` makes it. `GridFS` files (`$metadata->isFile`)
-//! are not ported in the ODM.
+//! `DefaultRepositoryFactory` makes it.
 //!
 //! `DoctrineMongoDBBundle` source copyright (c) Doctrine Project; distributed under MIT.
 //!
@@ -21,11 +20,11 @@
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use php_value::Thrown;
-use php2rust_doctrine_mongodb_odm::DocumentManager;
-use php2rust_doctrine_mongodb_odm::mapping::class_metadata::ClassMetadata;
-use php2rust_doctrine_mongodb_odm::repository::{DocumentRepository, RepositoryFactory};
-use php2rust_doctrine_persistence::php_reflection;
+use php2rs_compatibility_tools::value::Thrown;
+use php2rs_doctrine_mongodb_odm::DocumentManager;
+use php2rs_doctrine_mongodb_odm::mapping::class_metadata::ClassMetadata;
+use php2rs_doctrine_mongodb_odm::repository::{DocumentRepository, RepositoryFactory};
+use php2rs_doctrine_persistence::php_reflection;
 use psr_container::ContainerInterface;
 
 use super::{SERVICE_DOCUMENT_REPOSITORY_INTERFACE, register_classes, repository_of};
@@ -43,6 +42,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn runtime_exception(message: String) -> Thrown {
     Thrown::new("RuntimeException", message, 0)
+}
+
+/// The repository classes of the ODM.
+const KNOWN: [&str; 2] = [
+    DocumentRepository::CLASS,
+    DocumentRepository::DEFAULT_GRID_FS_CLASS,
+];
+
+fn is_known(class: &str) -> bool {
+    KNOWN.iter().any(|known| known.eq_ignore_ascii_case(class))
 }
 
 /// A repository, with the document class and the manager it is for.
@@ -96,14 +105,17 @@ impl ContainerRepositoryFactory {
         let repository_class_name = custom_repository_name
             .filter(|class| !class.is_empty())
             .unwrap_or_else(|| {
-                document_manager
-                    .get_configuration()
-                    .get_default_document_repository_class_name()
-                    .to_owned()
+                let configuration = document_manager.get_configuration();
+                if metadata.read().is_file {
+                    configuration.get_default_grid_fs_repository_class_name()
+                } else {
+                    configuration.get_default_document_repository_class_name()
+                }
+                .to_owned()
             });
 
         // `new $repositoryClassName(...)`
-        if !repository_class_name.eq_ignore_ascii_case(DocumentRepository::CLASS) {
+        if !is_known(&repository_class_name) {
             if !php_reflection::class_exists(&repository_class_name) {
                 return Err(Thrown::new(
                     "Error",
@@ -111,7 +123,10 @@ impl ContainerRepositoryFactory {
                     0,
                 ));
             }
-            if !php_reflection::is_a(&repository_class_name, DocumentRepository::CLASS) {
+            if !KNOWN
+                .iter()
+                .any(|class| php_reflection::is_a(&repository_class_name, class))
+            {
                 return Err(Thrown::new(
                     "TypeError",
                     format!(
@@ -169,7 +184,7 @@ impl RepositoryFactory for ContainerRepositoryFactory {
             }
 
             if !php_reflection::class_exists(custom_repository_name)
-                && !custom_repository_name.eq_ignore_ascii_case(DocumentRepository::CLASS)
+                && !is_known(custom_repository_name)
             {
                 return Err(runtime_exception(format!(
                     "The \"{}\" document has a repositoryClass set to \"{custom_repository_name}\", but this is not a valid class. Check your class naming. If this is meant to be a service id, make sure this service exists and is tagged with \"{REPOSITORY_SERVICE_TAG}\".",

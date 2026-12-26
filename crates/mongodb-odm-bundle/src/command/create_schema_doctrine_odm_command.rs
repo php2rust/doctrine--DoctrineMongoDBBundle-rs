@@ -6,13 +6,14 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle src/Command/CreateSchemaDoctrineODMCommand.php
 
-use php2rust_doctrine_mongodb_odm::tools::console::command::schema::CreateCommand;
+use php2rs_doctrine_mongodb_odm::tools::console::command::schema::CreateCommand;
 use symfony_console::command::command::{Command, CommandHandler};
 use symfony_console::exception::Result;
 use symfony_console::input::input::Input;
+use symfony_console::input::input_option;
 use symfony_console::output::output::OutputInterface;
 
-use super::{add_dm_option, set_application_document_manager};
+use super::{add_dm_option, set_application_document_manager, string_option};
 
 const HELP: &str = "The <info>doctrine:mongodb:schema:create</info> command creates the default document manager's schema:
 
@@ -50,7 +51,7 @@ impl CommandHandler for CreateSchemaDoctrineODMCommand {
         self.parent.configure(command)?;
 
         command.set_name("doctrine:mongodb:schema:create")?;
-        add_dm_option(command)?;
+        add_dm_option(command, input_option::VALUE_REQUIRED)?;
         command.set_help(HELP);
         Ok(())
     }
@@ -65,7 +66,7 @@ impl CommandHandler for CreateSchemaDoctrineODMCommand {
         input: &mut Input,
         output: &mut dyn OutputInterface,
     ) -> Result<i64> {
-        set_application_document_manager(command, input)?;
+        set_application_document_manager(command, string_option(input, "dm")?.as_deref())?;
 
         self.parent.execute(command, input, output)
     }

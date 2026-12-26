@@ -7,7 +7,7 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle src/DependencyInjection/Compiler/DoctrineMongoDBMappingsPass.php
 
-use php_value::{PhpArray, Value};
+use php2rs_compatibility_tools::value::{PhpArray, Value};
 use symfony_dependency_injection::compiler::CompilerPassInterface;
 use symfony_dependency_injection::{ContainerBuilder, Definition, Result};
 use symfony_doctrine_bridge::dependency_injection::compiler_pass::RegisterMappingsPass;

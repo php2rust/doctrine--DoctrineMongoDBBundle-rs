@@ -19,9 +19,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::{fmt, fs};
 
-use php_value::path::dirname_str;
-use php_value::{Thrown, Value};
-use php2rust_doctrine_mongodb_odm::configuration::{AUTOGENERATE_EVAL, AUTOGENERATE_NEVER};
+use php2rs_compatibility_tools::value::path::dirname_str;
+use php2rs_compatibility_tools::value::{Thrown, Value};
+use php2rs_doctrine_mongodb_odm::configuration::{AUTOGENERATE_EVAL, AUTOGENERATE_NEVER};
 use symfony_dependency_injection::container_interface::{ContainerProtected, InvalidBehavior};
 use symfony_doctrine_bridge::manager_registry_object::ManagerRegistryObject;
 

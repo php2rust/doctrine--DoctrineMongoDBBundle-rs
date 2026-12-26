@@ -16,8 +16,8 @@ pub use create_hydrator_directory_pass::CreateHydratorDirectoryPass;
 pub use create_proxy_directory_pass::CreateProxyDirectoryPass;
 pub use doctrine_mongodb_mappings_pass::{DoctrineMongoDBMappingsPass, MappedNamespace};
 pub use fixtures_compiler_pass::FixturesCompilerPass;
-use php_value::Value;
-use php_value::path::dirname_str;
+use php2rs_compatibility_tools::value::Value;
+use php2rs_compatibility_tools::value::path::dirname_str;
 pub use service_repository_compiler_pass::ServiceRepositoryCompilerPass;
 use symfony_dependency_injection::{ContainerBuilder, Error, ErrorKind, Result};
 

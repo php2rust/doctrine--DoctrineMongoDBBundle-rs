@@ -6,7 +6,7 @@
 
 #![expect(clippy::doc_markdown, reason = "the Upstream line names a file")]
 
-use php_value::php_array;
+use php2rs_compatibility_tools::value::php_array;
 use symfony_dependency_injection::Result;
 use symfony_dependency_injection::loader::configurator::{ContainerConfigurator, service};
 

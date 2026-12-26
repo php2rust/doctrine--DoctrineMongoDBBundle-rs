@@ -2,8 +2,8 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle tests/ContainerTest.php
 
-use doctrine_mongodb_bundle::dependency_injection::DoctrineMongoDBExtension;
-use php_value::{PhpArray, Value, php_array};
+use php2rs_compatibility_tools::value::{PhpArray, Value, php_array};
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::DoctrineMongoDBExtension;
 use rstest::rstest;
 use symfony_dependency_injection::extension::ExtensionInterface as _;
 use symfony_dependency_injection::{ContainerBuilder, ContainerInterface as _, InvalidBehavior};

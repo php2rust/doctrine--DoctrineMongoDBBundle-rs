@@ -100,6 +100,18 @@ class TestKernel extends Kernel
     }
 }
 
+/** The framework options of upstream's test kernels. */
+class RouterKernel extends TestKernel
+{
+    public function registerContainerConfiguration(LoaderInterface $loader): void
+    {
+        parent::registerContainerConfiguration($loader);
+        $loader->load(static function (ContainerBuilder $c): void {
+            $c->loadFromExtension('framework', ['router' => ['resource' => 'kernel::loadRoutes', 'utf8' => false]]);
+        });
+    }
+}
+
 mkdir(KERNEL_DIR);
 $kernel = new TestKernel('test', true);
 $kernel->boot();
@@ -138,6 +150,16 @@ $dm->clear();
 $repository = $dm->getRepository(User::class);
 $found = [get_class($repository), $repository->find('user-identifier')?->getId()];
 $kernel->shutdown();
+
+// Upstream's test kernels configure the router: declare its classes too.
+$router = new RouterKernel('test_router', true);
+$router->boot();
+$router->shutdown();
+// And what those kernels load besides: the default logger, and the classes
+// and interfaces that their fixtures extend.
+foreach ([Symfony\Component\HttpKernel\Log\Logger::class, Doctrine\Bundle\MongoDBBundle\Fixture\Fixture::class, Doctrine\Bundle\MongoDBBundle\Fixture\FixtureGroupInterface::class, Doctrine\Common\DataFixtures\DependentFixtureInterface::class] as $class) {
+    class_exists($class) || interface_exists($class);
+}
 
 $versions = [];
 $dev = [];

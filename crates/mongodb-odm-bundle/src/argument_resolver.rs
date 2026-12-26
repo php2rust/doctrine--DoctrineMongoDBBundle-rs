@@ -18,7 +18,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use php_value::{Key, PhpArray, Thrown, Value};
+use php2rs_compatibility_tools::value::{Key, PhpArray, Thrown, Value};
 use symfony_doctrine_bridge::attribute::map_entity::MapEntity;
 use symfony_http_foundation::request_stack::RequestHandle;
 use symfony_http_kernel::argument_resolver::ValueResolverInterface;

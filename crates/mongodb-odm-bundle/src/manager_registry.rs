@@ -20,10 +20,10 @@ use std::any::Any;
 use std::fmt;
 use std::sync::{Arc, Once};
 
-use php_value::{Thrown, Value};
-use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
-use php2rust_doctrine_persistence::php_reflection::{ClassInfo, register_class};
-use php2rust_doctrine_persistence::{
+use php2rs_compatibility_tools::value::{Thrown, Value};
+use php2rs_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rs_doctrine_persistence::php_reflection::{ClassInfo, register_class};
+use php2rs_doctrine_persistence::{
     AbstractManagerRegistry, ManagerRegistry as _, ManagerRegistryState, Service,
 };
 use symfony_dependency_injection::container_interface::{ContainerProtected, InvalidBehavior};

@@ -10,12 +10,12 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle src/DependencyInjection/Configuration.php
 
-use php_value::json::decode_assoc;
-use php_value::{Key, PhpArray, Value, php_array};
-use php2rust_doctrine_mongodb_odm::configuration::{
+use php2rs_compatibility_tools::value::json::decode_assoc;
+use php2rs_compatibility_tools::value::{Key, PhpArray, Value, php_array};
+use php2rs_doctrine_mongodb_odm::configuration::{
     AUTOGENERATE_ALWAYS, AUTOGENERATE_EVAL, AUTOGENERATE_FILE_NOT_EXISTS, AUTOGENERATE_NEVER,
 };
-use php2rust_doctrine_mongodb_odm::repository::DocumentRepository;
+use php2rs_doctrine_mongodb_odm::repository::DocumentRepository;
 use symfony_config::definition::builder::{ArrayNodeDefinition, NodeBuilder, TreeBuilder};
 use symfony_config::{Class, ConfigurationInterface, Error};
 

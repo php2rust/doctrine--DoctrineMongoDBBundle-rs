@@ -12,11 +12,11 @@
 use std::fs;
 use std::path::Path;
 
-use doctrine_mongodb_bundle::dependency_injection::configuration::Configuration;
-use php_value::{PhpArray, Value, php_array};
-use php2rust_doctrine_mongodb_odm::configuration::{
+use php2rs_compatibility_tools::value::{PhpArray, Value, php_array};
+use php2rs_doctrine_mongodb_odm::configuration::{
     AUTOGENERATE_EVAL, AUTOGENERATE_FILE_NOT_EXISTS, AUTOGENERATE_NEVER,
 };
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::configuration::Configuration;
 use rstest::rstest;
 use symfony_config::util::XmlUtils;
 use symfony_config::{Error, Processor};

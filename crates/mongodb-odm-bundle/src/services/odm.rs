@@ -2,12 +2,8 @@
 //!
 //! `DoctrineMongoDBBundle`'s configuration defines them: the ODM
 //! `Configuration` with the setters the container calls, the mapping
-//! drivers (attribute and the chain) and the event manager.
-//!
-//! Rust differences:
-//! - `setMetadataCache()` is accepted and not used, and a persistent
-//!   collection factory or client-side encryption is an error: the ODM port
-//!   has none of them.
+//! drivers (attribute, XML and the chain), the metadata cache, the listener
+//! that resolves target documents and the event manager.
 //!
 //! Upstream: none
 
@@ -16,14 +12,18 @@
     reason = "services are shared by the container and the services that get them (Arc), as PHP shares objects"
 )]
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::ptr;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
-use php_value::{PhpArray, Thrown, Value};
-use php2rust_doctrine_event_manager::{EventListener, ListenerError};
-use php2rust_doctrine_mongodb_odm::Configuration;
-use php2rust_doctrine_mongodb_odm::mapping::attribute_driver::AttributeDriver;
-use php2rust_doctrine_mongodb_odm::repository::RepositoryFactory;
-use php2rust_doctrine_persistence::mapping::driver::{
+use php2rs_compatibility_tools::value::{PhpArray, PhpObject, Thrown, Value};
+use php2rs_doctrine_event_manager::{EventListener, ListenerError};
+use php2rs_doctrine_mongodb_odm::Configuration;
+use php2rs_doctrine_mongodb_odm::mapping::attribute_driver::AttributeDriver;
+use php2rs_doctrine_mongodb_odm::persistent_collection::factory::PersistentCollectionFactory;
+use php2rs_doctrine_mongodb_odm::repository::RepositoryFactory;
+use php2rs_doctrine_mongodb_odm::tools::resolve_target_document_listener::ResolveTargetDocumentListener;
+use php2rs_doctrine_persistence::cache::{ArrayCachePool, CacheItemPool};
+use php2rs_doctrine_persistence::mapping::driver::{
     ClassLocator, ClassNames, MappingDriver, MappingDriverChain,
 };
 use symfony_dependency_injection::container_builder::container_of;
@@ -38,7 +38,8 @@ use symfony_http_kernel::services::{arc_of, argument};
 use super::object::{Method, ServiceObject};
 use super::{DocumentManagerObject, string};
 use crate::cache_warmer::CacheWarmer;
-use crate::manager_configurator::ManagerConfigurator;
+use crate::manager_configurator::{ManagerConfigurator, filter_class};
+use crate::mapping::driver::XmlDriver;
 
 /// A `TypeError` for an argument of a method.
 fn type_error(method: &str, position: usize, name: &str, type_name: &str, given: &Value) -> Thrown {
@@ -114,7 +115,7 @@ pub const DRIVER_INTERFACES: &[&str] = &["Doctrine\\Persistence\\Mapping\\Driver
 /// `Doctrine\ODM\MongoDB\Mapping\Driver\AttributeDriver`.
 pub const ATTRIBUTE_DRIVER: &str = AttributeDriver::CLASS;
 /// `Doctrine\Bundle\MongoDBBundle\Mapping\Driver\XmlDriver`.
-pub const XML_DRIVER: &str = "Doctrine\\Bundle\\MongoDBBundle\\Mapping\\Driver\\XmlDriver";
+pub const XML_DRIVER: &str = XmlDriver::CLASS;
 /// `Doctrine\Persistence\Mapping\Driver\MappingDriverChain`.
 pub const MAPPING_DRIVER_CHAIN: &str = "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain";
 
@@ -149,6 +150,19 @@ pub fn attribute_driver(paths: &PhpArray) -> Value {
     let paths: Vec<String> = paths.values().map(string).collect();
     let driver: Arc<dyn MappingDriver> = Arc::new(AttributeDriver::new(&paths));
     DriverObject::value(ATTRIBUTE_DRIVER, DRIVER_INTERFACES, driver)
+}
+
+/// `new XmlDriver($prefixes, $fileExtension)`.
+///
+/// # Errors
+///
+/// The locator refuses the prefixes.
+pub fn xml_driver(prefixes: &PhpArray, file_extension: Option<&str>) -> Result<Value, Thrown> {
+    let driver: Arc<dyn MappingDriver> = Arc::new(XmlDriver::create(
+        &super::string_map(prefixes),
+        file_extension.unwrap_or(XmlDriver::DEFAULT_FILE_EXTENSION),
+    )?);
+    Ok(DriverObject::value(XML_DRIVER, DRIVER_INTERFACES, driver))
 }
 
 /// `new MappingDriverChain()`.
@@ -244,15 +258,6 @@ pub const CACHE_WARMER_METHODS: &[Method<CacheWarmer>] = &[
 /// The guard of the configuration.
 fn lock(config: &Mutex<Configuration>) -> MutexGuard<'_, Configuration> {
     config.lock().unwrap_or_else(super::ignore_poison)
-}
-
-/// A setter of the configuration for what the ODM port has not.
-fn not_ported(method: &str) -> Thrown {
-    Thrown::new(
-        "LogicException",
-        format!("Doctrine\\ODM\\MongoDB\\Configuration::{method}() is not ported."),
-        0,
-    )
 }
 
 /// The ODM configuration setters the container calls.
@@ -367,7 +372,7 @@ pub const CONFIGURATION_METHODS: &[Method<Mutex<Configuration>>] = &[
             0,
             "defaultCommitOptions",
         )?;
-        lock(config).set_default_commit_options(options);
+        lock(config).set_default_commit_options(options)?;
         Ok(Value::Null)
     }),
     ("setMetadataDriverImpl", |config, args| {
@@ -416,26 +421,164 @@ pub const CONFIGURATION_METHODS: &[Method<Mutex<Configuration>>] = &[
         lock(config).set_use_native_lazy_object(arg(args, 0).is_truthy());
         Ok(Value::Null)
     }),
-    ("setPersistentCollectionFactory", |_, _| {
-        Err(not_ported("setPersistentCollectionFactory"))
-    }),
-    ("setAutoEncryption", |_, _| {
-        Err(not_ported("setAutoEncryption"))
-    }),
-    ("setKmsProvider", |_, _| Err(not_ported("setKmsProvider"))),
-    ("setDefaultMasterKey", |_, _| {
-        Err(not_ported("setDefaultMasterKey"))
-    }),
-    // The ODM port keeps its metadata in memory: the cache is not used.
-    ("setMetadataCache", |_, _| Ok(Value::Null)),
-    // There are no GridFS files in the ODM port.
-    ("setDefaultGridFSRepositoryClassName", |_, _| {
+    ("setPersistentCollectionFactory", |config, args| {
+        let factory = object(
+            args,
+            "Doctrine\\ODM\\MongoDB\\Configuration::setPersistentCollectionFactory",
+            0,
+            "persistentCollectionFactory",
+            "Doctrine\\ODM\\MongoDB\\PersistentCollection\\PersistentCollectionFactory",
+            persistent_collection_factory,
+        )?;
+        lock(config).set_persistent_collection_factory(factory);
         Ok(Value::Null)
     }),
-    // A filter that is configured and not enabled does nothing (see
-    // ManagerConfigurator).
-    ("addFilter", |_, _| Ok(Value::Null)),
+    ("setAutoEncryption", |config, args| {
+        let options = array(
+            args,
+            "Doctrine\\ODM\\MongoDB\\Configuration::setAutoEncryption",
+            0,
+            "options",
+        )?;
+        lock(config).set_auto_encryption(options)?;
+        Ok(Value::Null)
+    }),
+    ("setKmsProvider", |config, args| {
+        let kms_provider = array(
+            args,
+            "Doctrine\\ODM\\MongoDB\\Configuration::setKmsProvider",
+            0,
+            "kmsProvider",
+        )?;
+        lock(config).set_kms_provider(kms_provider)?;
+        Ok(Value::Null)
+    }),
+    ("setDefaultMasterKey", |config, args| {
+        let master_key = match arg(args, 0) {
+            Value::Null => None,
+            Value::Array(master_key) => Some(master_key),
+            other => {
+                return Err(type_error(
+                    "Doctrine\\ODM\\MongoDB\\Configuration::setDefaultMasterKey",
+                    1,
+                    "masterKey",
+                    "?array",
+                    &other,
+                ));
+            }
+        };
+        lock(config).set_default_master_key(master_key);
+        Ok(Value::Null)
+    }),
+    ("setMetadataCache", |config, args| {
+        let cache = object(
+            args,
+            "Doctrine\\ODM\\MongoDB\\Configuration::setMetadataCache",
+            0,
+            "cache",
+            "Psr\\Cache\\CacheItemPoolInterface",
+            cache_pool,
+        )?;
+        lock(config).set_metadata_cache(cache);
+        Ok(Value::Null)
+    }),
+    ("setDefaultGridFSRepositoryClassName", |config, args| {
+        let name = string_arg(
+            args,
+            "Doctrine\\ODM\\MongoDB\\Configuration::setDefaultGridFSRepositoryClassName",
+            0,
+            "className",
+        )?;
+        lock(config).set_default_grid_fs_repository_class_name(&name)?;
+        Ok(Value::Null)
+    }),
+    ("addFilter", |config, args| {
+        const METHOD: &str = "Doctrine\\ODM\\MongoDB\\Configuration::addFilter";
+        let name = string_arg(args, METHOD, 0, "name")?;
+        let class = string_arg(args, METHOD, 1, "className")?;
+        let parameters = match arg(args, 2) {
+            Value::Null => PhpArray::new(),
+            Value::Array(parameters) => parameters,
+            other => return Err(type_error(METHOD, 3, "parameters", "array", &other)),
+        };
+        lock(config).add_filter(&name, filter_class(&class, parameters)?);
+        Ok(Value::Null)
+    }),
 ];
+
+/// A persistent collection factory service of the application.
+pub type PersistentCollectionFactoryObject = ServiceObject<dyn PersistentCollectionFactory>;
+
+fn persistent_collection_factory(value: &Value) -> Option<Arc<dyn PersistentCollectionFactory>> {
+    PersistentCollectionFactoryObject::of(value)
+}
+
+/// The pool of a PSR-6 cache service: a [`ServiceObject`] of a pool, or an
+/// in-memory pool of its own for each Symfony `ArrayAdapter` service (the
+/// bundle's `array` metadata cache). The ODM keeps Rust objects in the
+/// pool, which another Symfony adapter cannot hold.
+#[expect(
+    clippy::significant_drop_tightening,
+    reason = "the list stays locked until the pool is found or added"
+)]
+fn cache_pool(value: &Value) -> Option<Arc<dyn CacheItemPool>> {
+    if let Some(pool) = ServiceObject::<dyn CacheItemPool>::of(value) {
+        return Some(pool);
+    }
+    let Value::Object(object) = value else {
+        return None;
+    };
+    if !object.class().eq_ignore_ascii_case(SYMFONY_ARRAY_ADAPTER) {
+        return None;
+    }
+    let mut pools = SYMFONY_ARRAY_POOLS
+        .lock()
+        .unwrap_or_else(super::ignore_poison);
+    pools.retain(|(service, _)| service.strong_count() > 0);
+    if let Some((_, pool)) = pools
+        .iter()
+        .find(|(service, _)| ptr::addr_eq(service.as_ptr(), Arc::as_ptr(object)))
+    {
+        return Some(Arc::clone(pool));
+    }
+    let pool: Arc<dyn CacheItemPool> = Arc::new(ArrayCachePool::new());
+    pools.push((Arc::downgrade(object), Arc::clone(&pool)));
+    Some(pool)
+}
+
+/// `Symfony\Component\Cache\Adapter\ArrayAdapter`.
+const SYMFONY_ARRAY_ADAPTER: &str = "Symfony\\Component\\Cache\\Adapter\\ArrayAdapter";
+
+/// The pools of Symfony `ArrayAdapter` services, by service object.
+static SYMFONY_ARRAY_POOLS: Mutex<ServicePools> = Mutex::new(Vec::new());
+
+/// Each service object with its pool.
+type ServicePools = Vec<(Weak<dyn PhpObject>, Arc<dyn CacheItemPool>)>;
+
+/// `new ResolveTargetDocumentListener()`.
+#[must_use]
+pub fn resolve_target_document_listener() -> Value {
+    ServiceObject::with_methods(
+        super::RESOLVE_TARGET_DOCUMENT_LISTENER,
+        &["Doctrine\\Common\\EventSubscriber"],
+        Arc::new(ResolveTargetDocumentListener::new()),
+        &[("addResolveTargetDocument", |listener, args| {
+            const METHOD: &str = "Doctrine\\ODM\\MongoDB\\Tools\\ResolveTargetDocumentListener::addResolveTargetDocument";
+            let original = string_arg(args, METHOD, 0, "originalDocument")?;
+            let new = string_arg(args, METHOD, 1, "newDocument")?;
+            let mapping = array(args, METHOD, 2, "mapping")?;
+            listener.add_resolve_target_document(&original, &new, mapping);
+            Ok(Value::Null)
+        })],
+    )
+}
+
+/// The event listener that a service is.
+fn listener_of(value: &Value) -> Option<Arc<dyn EventListener>> {
+    ListenerObject::of(value).or_else(|| {
+        ServiceObject::<ResolveTargetDocumentListener>::of(value).map(|listener| listener as _)
+    })
+}
 
 /// An event listener service of the event manager.
 pub type ListenerObject = ServiceObject<dyn EventListener>;
@@ -494,7 +637,7 @@ pub fn event_manager(arguments: &PhpArray) -> DiResult<Value> {
     }
     let locate = move |id: &str| -> Result<Arc<dyn EventListener>, ListenerError> {
         let value = locator(id)?;
-        ListenerObject::of(&value).ok_or_else(|| {
+        listener_of(&value).ok_or_else(|| {
             Box::new(Thrown::new(
                 "TypeError",
                 format!(

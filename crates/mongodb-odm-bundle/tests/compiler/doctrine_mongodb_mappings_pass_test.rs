@@ -2,10 +2,10 @@
 //!
 //! Upstream: doctrine/mongodb-odm-bundle tests/DependencyInjection/Compiler/DoctrineMongoDBMappingsPassTest.php
 
-use doctrine_mongodb_bundle::dependency_injection::compiler::{
+use php2rs_compatibility_tools::value::{PhpArray, Value, php_array};
+use php2rs_doctrine_mongodb_odm_bundle::dependency_injection::compiler::{
     DoctrineMongoDBMappingsPass, MappedNamespace,
 };
-use php_value::{PhpArray, Value, php_array};
 use serde_json::{Value as Json, json};
 use symfony_dependency_injection::compiler::CompilerPassInterface as _;
 use symfony_dependency_injection::{ContainerBuilder, Definition};

@@ -12,10 +12,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use doctrine_mongodb_bundle::ManagerRegistry;
-use php_value::{Object, Thrown, Value, php_array};
-use php2rust_doctrine_persistence::mapping::{ClassMetadata, ClassMetadataFactory};
-use php2rust_doctrine_persistence::{ObjectManager, ObjectRepository};
+use php2rs_compatibility_tools::value::{Object, Thrown, Value, php_array};
+use php2rs_doctrine_mongodb_odm_bundle::ManagerRegistry;
+use php2rs_doctrine_persistence::mapping::{ClassMetadata, ClassMetadataFactory};
+use php2rs_doctrine_persistence::{ObjectManager, ObjectRepository};
 use symfony_dependency_injection::ContainerBuilder;
 use symfony_dependency_injection::class_metadata::{
     ClassMetadata as ContainerClass, ClassRegistry,

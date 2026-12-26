@@ -15,10 +15,10 @@
 //! Upstream: doctrine/mongodb-odm-bundle src/Repository/ServiceDocumentRepositoryInterface.php
 //! Upstream: doctrine/mongodb-odm-bundle src/Repository/ServiceRepositoryTrait.php
 
-use php_value::Thrown;
-use php2rust_doctrine_mongodb_odm::document_manager::document_manager_of;
-use php2rust_doctrine_mongodb_odm::repository::DocumentRepository;
-use php2rust_doctrine_persistence::ManagerRegistry;
+use php2rs_compatibility_tools::value::Thrown;
+use php2rs_doctrine_mongodb_odm::document_manager::document_manager_of;
+use php2rs_doctrine_mongodb_odm::repository::DocumentRepository;
+use php2rs_doctrine_persistence::ManagerRegistry;
 
 use super::register_classes;
 
