@@ -24,7 +24,7 @@ use php2rs_doctrine_mongodb_odm::repository::RepositoryFactory;
 use php2rs_doctrine_mongodb_odm::tools::resolve_target_document_listener::ResolveTargetDocumentListener;
 use php2rs_doctrine_persistence::cache::{ArrayCachePool, CacheItemPool};
 use php2rs_doctrine_persistence::mapping::driver::{
-    ClassLocator, ClassNames, MappingDriver, MappingDriverChain,
+    ClassLocator, ClassNames, MappingDriver, MappingDriverObject,
 };
 use symfony_dependency_injection::container_builder::container_of;
 use symfony_dependency_injection::container_interface::InvalidBehavior;
@@ -107,7 +107,7 @@ fn int_arg(arguments: &[Value], method: &str, position: usize, name: &str) -> Re
 }
 
 /// A mapping driver service.
-pub type DriverObject = ServiceObject<dyn MappingDriver>;
+pub type DriverObject = MappingDriverObject;
 
 /// The interfaces of a mapping driver.
 pub const DRIVER_INTERFACES: &[&str] = &["Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver"];
@@ -168,50 +168,8 @@ pub fn xml_driver(prefixes: &PhpArray, file_extension: Option<&str>) -> Result<V
 /// `new MappingDriverChain()`.
 #[must_use]
 pub fn mapping_driver_chain() -> Value {
-    let chain: Arc<dyn MappingDriver> = Arc::new(MappingDriverChain::new());
-    DriverObject::with_methods(
-        MAPPING_DRIVER_CHAIN,
-        DRIVER_INTERFACES,
-        chain,
-        CHAIN_METHODS,
-    )
+    MappingDriverObject::chain()
 }
-
-const CHAIN_METHODS: &[Method<dyn MappingDriver>] = &[
-    ("addDriver", |chain, args| {
-        const METHOD: &str =
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain::addDriver";
-        let driver = object(
-            args,
-            METHOD,
-            0,
-            "nestedDriver",
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver",
-            DriverObject::of,
-        )?;
-        let namespace = string_arg(args, METHOD, 1, "namespace")?;
-        if let Some(chain) = chain.downcast_ref::<MappingDriverChain>() {
-            chain.add_driver(driver, &namespace);
-        }
-        Ok(Value::Null)
-    }),
-    ("setDefaultDriver", |chain, args| {
-        const METHOD: &str =
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriverChain::setDefaultDriver";
-        let driver = object(
-            args,
-            METHOD,
-            0,
-            "driver",
-            "Doctrine\\Persistence\\Mapping\\Driver\\MappingDriver",
-            DriverObject::of,
-        )?;
-        if let Some(chain) = chain.downcast_ref::<MappingDriverChain>() {
-            chain.set_default_driver(driver);
-        }
-        Ok(Value::Null)
-    }),
-];
 
 /// `ManagerConfigurator`'s methods the container calls.
 pub const MANAGER_CONFIGURATOR_METHODS: &[Method<ManagerConfigurator>] = &[
